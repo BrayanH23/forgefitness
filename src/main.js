@@ -2,6 +2,10 @@
 import { program } from './program.js';
 
 import {
+  getRecommendation,
+} from './progression.js';
+
+import {
   openDatabase,
   getCompletedSessions,
   deleteSession,
@@ -492,8 +496,182 @@ function weightLabel(exercise) {
       return 'Weight per dumbbell';
   }
 }
+function renderRecommendation(exercise, workoutId) {
+  const advice = getRecommendation(
+    exercise,
+    history,
+    workoutId
+  );
 
-function renderExercise(exercise) {
+  const colors = {
+    baseline: '#9ca3af',
+    increase: 'var(--accent)',
+    reps: 'var(--accent)',
+    maintain: '#f5c76b',
+    reassess: '#f5a36b',
+    reduce: '#f5a36b',
+    limit: 'var(--accent)',
+  };
+
+  const symbols = {
+    baseline: '◎',
+    increase: '↗',
+    reps: '↗',
+    maintain: '→',
+    reassess: '!',
+    reduce: '↘',
+    limit: '✓',
+  };
+
+  const color =
+    colors[advice.type] || 'var(--accent)';
+
+  const symbol =
+    symbols[advice.type] || '◎';
+
+  const targetLabel =
+    exercise.unit === 'seconds'
+      ? 'Target duration'
+      : 'Target reps';
+
+  return `
+    <div style="
+      background:var(--surface-raised);
+      border:1px solid var(--border);
+      border-left:3px solid ${color};
+      border-radius:12px;
+      padding:14px;
+    ">
+
+      <div class="row" style="
+        gap:8px;
+        align-items:center;
+        color:${color};
+        margin-bottom:10px;
+      ">
+        <span style="
+          font-size:18px;
+          font-weight:700;
+        ">
+          ${symbol}
+        </span>
+
+        <span style="
+          font-size:10px;
+          font-weight:700;
+          letter-spacing:1.3px;
+        ">
+          FORGE INTELLIGENCE
+        </span>
+      </div>
+
+      <h3 style="
+        font-size:16px;
+        line-height:1.4;
+      ">
+        ${advice.title}
+      </h3>
+
+      ${advice.weight !== null ||
+        advice.target !== null ? `
+        <div style="
+          display:grid;
+          grid-template-columns:repeat(
+            ${advice.weight !== null &&
+              advice.target !== null ? 2 : 1},
+            minmax(0,1fr)
+          );
+          gap:12px;
+          margin:14px 0;
+        ">
+
+          ${advice.weight !== null ? `
+            <div>
+              <p class="muted" style="
+                font-size:11px;
+                margin-bottom:5px;
+              ">
+                Suggested weight
+              </p>
+
+              <div style="
+                font-size:24px;
+                font-weight:700;
+                color:${color};
+              ">
+                ${advice.weight}
+                <span style="font-size:13px">
+                  lb
+                </span>
+              </div>
+
+              <p class="muted" style="
+                font-size:10px;
+                margin-top:4px;
+              ">
+                ${weightLabel(exercise)}
+              </p>
+            </div>
+          ` : ''}
+
+          ${advice.target !== null ? `
+            <div>
+              <p class="muted" style="
+                font-size:11px;
+                margin-bottom:5px;
+              ">
+                ${targetLabel}
+              </p>
+
+              <div style="
+                font-size:24px;
+                font-weight:700;
+              ">
+                ${advice.target}
+                <span style="font-size:13px">
+                  ${exercise.unit === 'seconds'
+                    ? 'sec'
+                    : 'reps'}
+                </span>
+              </div>
+
+              <p class="muted" style="
+                font-size:10px;
+                margin-top:4px;
+              ">
+                Per set
+              </p>
+            </div>
+          ` : ''}
+
+        </div>
+      ` : ''}
+
+      <p class="muted" style="
+        font-size:12px;
+        line-height:1.6;
+        margin-top:8px;
+      ">
+        ${advice.message}
+      </p>
+
+      <p style="
+        font-size:10px;
+        color:var(--muted);
+        border-top:1px solid var(--border);
+        padding-top:10px;
+        margin-top:12px;
+      ">
+        Based on your previous performance
+        on this training day. Adjust according
+        to your recovery and technique.
+      </p>
+
+    </div>
+  `;
+}
+
+function renderExercise(exercise, workoutId) {
   const completed = exercise.logs.filter(
     set => set.completed
   ).length;
@@ -553,6 +731,8 @@ function renderExercise(exercise) {
             ).join(' · ')
           : 'First session — establish your baseline'}
       </div>
+
+            ${renderRecommendation(exercise, workoutId)}
 
       <div style="
         display:grid;
@@ -717,7 +897,9 @@ function renderActiveWorkout(session) {
     </section>
 
     <section class="section stack">
-      ${session.exercises.map(renderExercise).join('')}
+      ${session.exercises.map(exercise =>
+  renderExercise(exercise, session.workoutId)
+).join('')}
     </section>
 
     <section class="section stack">
@@ -1111,7 +1293,7 @@ function renderProfile() {
 
       <p class="muted"
         style="font-size:12px;text-align:center">
-        FORGE v0.2.5
+        FORGE v0.3.0
       </p>
     </section>
 
