@@ -9,21 +9,18 @@ import {
 } from './db.js';
 
 let activeSession = null;
-
 let operationQueue = Promise.resolve();
 
 function enqueue(operation) {
   const result = operationQueue.then(operation);
-
   operationQueue = result.catch(() => {});
-
   return result;
 }
 
 export function loadWorkout() {
   return enqueue(async () => {
     activeSession = await getActiveSession();
-    return activeSession;
+    return getCurrentWorkout();
   });
 }
 
@@ -80,9 +77,7 @@ export function startWorkout(workoutId) {
     const exercises = await Promise.all(
       template.exercises.map(async exercise => {
         const previous =
-          await getPreviousPerformance(
-            exercise.id
-          );
+          await getPreviousPerformance(exercise.id);
 
         return {
           ...exercise,
@@ -90,16 +85,20 @@ export function startWorkout(workoutId) {
           logs: Array.from(
             { length: exercise.sets },
             (_, index) => {
-              const lastSet =
-                previous?.sets[index];
+              const lastSet = previous?.sets.find(
+                set => set.number === index + 1
+              );
+
+              const reference =
+                lastSet ??
+                previous?.sets.at(-1);
 
               return {
                 number: index + 1,
                 weight:
-                  exercise.weightMode ===
-                  'bodyweight'
+                  exercise.weightMode === 'bodyweight'
                     ? 0
-                    : lastSet?.weight ??
+                    : reference?.weight ??
                       exercise.weight ??
                       null,
                 reps:
@@ -121,6 +120,7 @@ export function startWorkout(workoutId) {
       status: 'active',
       startedAt: new Date().toISOString(),
       completedAt: null,
+      restEndsAt: null,
       exercises,
     };
 
@@ -130,18 +130,22 @@ export function startWorkout(workoutId) {
   });
 }
 
+function validateWeight(weight) {
+  if (
+    weight === null ||
+    !Number.isFinite(weight) ||
+    weight < 0 ||
+    weight > 52.5
+  ) {
+    throw new Error(
+      'Enter a valid dumbbell weight between 0 and 52.5 lb.'
+    );
+  }
+}
+
 function validateSet(exercise, set) {
   if (exercise.weightMode !== 'bodyweight') {
-    if (
-      set.weight === null ||
-      !Number.isFinite(set.weight) ||
-      set.weight < 0 ||
-      set.weight > 52.5
-    ) {
-      throw new Error(
-        'Enter a valid dumbbell weight between 0 and 52.5 lb.'
-      );
-    }
+    validateWeight(set.weight);
   }
 
   if (
@@ -152,6 +156,31 @@ function validateSet(exercise, set) {
       'Enter a valid number of repetitions or seconds.'
     );
   }
+}
+
+export function getRecommendedRest(exercise) {
+  if (
+    exercise.unit === 'seconds' ||
+    exercise.muscle === 'Core'
+  ) {
+    return 60;
+  }
+
+  const compoundExercises = [
+    'flat-press',
+    'incline-press',
+    'shoulder-press',
+    'single-arm-row',
+    'chest-supported-row',
+    'goblet-squat',
+    'romanian-deadlift',
+    'split-squat',
+    'hip-thrust',
+  ];
+
+  return compoundExercises.includes(exercise.id)
+    ? 120
+    : 90;
 }
 
 export function updateSet(
@@ -181,11 +210,38 @@ export function updateSet(
     }
 
     if ('weight' in changes) {
-      set.weight =
+      const weight =
         changes.weight === '' ||
         changes.weight === null
           ? null
           : Number(changes.weight);
+
+      if (weight !== null) {
+        validateWeight(weight);
+      }
+
+      set.weight = weight;
+
+      // Fill only subsequent empty sets.
+      if (
+        weight !== null &&
+        exercise.weightMode !== 'bodyweight'
+      ) {
+        for (
+          let i = setIndex + 1;
+          i < exercise.logs.length;
+          i++
+        ) {
+          const followingSet = exercise.logs[i];
+
+          if (
+            !followingSet.completed &&
+            followingSet.weight == null
+          ) {
+            followingSet.weight = weight;
+          }
+        }
+      }
     }
 
     if ('reps' in changes) {
@@ -197,6 +253,8 @@ export function updateSet(
     }
 
     if ('completed' in changes) {
+      const wasCompleted = set.completed;
+
       set.completed = Boolean(
         changes.completed
       );
@@ -204,6 +262,20 @@ export function updateSet(
       set.completedAt = set.completed
         ? new Date().toISOString()
         : null;
+
+      if (set.completed && !wasCompleted) {
+        const progress = getWorkoutProgress(next);
+
+        next.restEndsAt =
+          progress.completed < progress.total
+            ? Date.now() +
+              getRecommendedRest(exercise) * 1000
+            : null;
+      }
+
+      if (!set.completed) {
+        next.restEndsAt = null;
+      }
     }
 
     if (set.completed) {
@@ -214,6 +286,78 @@ export function updateSet(
 
     return getCurrentWorkout();
   });
+}
+
+export function getRestRemaining(
+  session = activeSession
+) {
+  if (!session?.restEndsAt) return 0;
+
+  return Math.max(
+    0,
+    Math.ceil(
+      (session.restEndsAt - Date.now()) / 1000
+    )
+  );
+}
+
+export function adjustRest(seconds) {
+  return enqueue(async () => {
+    if (!activeSession) return null;
+
+    if (!Number.isFinite(seconds)) {
+      throw new Error('Invalid rest duration.');
+    }
+
+    const next = structuredClone(activeSession);
+
+    const remaining = Math.max(
+      0,
+      getRestRemaining(next) + seconds
+    );
+
+    next.restEndsAt = remaining > 0
+      ? Date.now() + remaining * 1000
+      : null;
+
+    activeSession = await saveSession(next);
+
+    return getCurrentWorkout();
+  });
+}
+
+export function skipRest() {
+  return enqueue(async () => {
+    if (!activeSession) return null;
+
+    const next = {
+      ...structuredClone(activeSession),
+      restEndsAt: null,
+    };
+
+    activeSession = await saveSession(next);
+
+    return getCurrentWorkout();
+  });
+}
+
+export function getWorkoutDuration(
+  session = activeSession
+) {
+  if (!session) return 0;
+
+  const start = new Date(
+    session.startedAt
+  ).getTime();
+
+  const end = session.completedAt
+    ? new Date(session.completedAt).getTime()
+    : Date.now();
+
+  return Math.max(
+    0,
+    Math.floor((end - start) / 1000)
+  );
 }
 
 export function getWorkoutProgress(
@@ -264,7 +408,11 @@ export function finishWorkout() {
       ...structuredClone(activeSession),
       status: 'completed',
       completedAt: new Date().toISOString(),
+      restEndsAt: null,
     };
+
+    completedSession.durationSeconds =
+      getWorkoutDuration(completedSession);
 
     const saved = await saveSession(
       completedSession
