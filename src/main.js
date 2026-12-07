@@ -1,33 +1,26 @@
 
+import { program } from './program.js';
+
+import {
+  openDatabase,
+  getCompletedSessions,
+} from './db.js';
+
+import {
+  loadWorkout,
+  getCurrentWorkout,
+  startWorkout,
+  updateSet,
+  getWorkoutProgress,
+  finishWorkout,
+  discardWorkout,
+} from './workout.js';
+
 const app = document.querySelector('#app');
 
-const program = [
-  {
-    day: 'Monday',
-    name: 'Push',
-    muscles: 'Chest · Shoulders · Triceps',
-  },
-  {
-    day: 'Tuesday',
-    name: 'Pull',
-    muscles: 'Back · Biceps',
-  },
-  {
-    day: 'Wednesday',
-    name: 'Legs',
-    muscles: 'Quads · Hamstrings · Calves',
-  },
-  {
-    day: 'Thursday',
-    name: 'Upper',
-    muscles: 'Chest · Back · Shoulders · Arms',
-  },
-  {
-    day: 'Friday',
-    name: 'Lower',
-    muscles: 'Quads · Glutes · Hamstrings · Calves',
-  },
-];
+let history = [];
+let currentPage = 'home';
+let busy = false;
 
 const icons = {
   home: '<path d="m3 10 9-7 9 7v11H3z"/><path d="M9 21v-8h6v8"/>',
@@ -50,18 +43,23 @@ function icon(name) {
   `;
 }
 
-function getToday() {
-  const date = new Date();
-  const dayIndex = (date.getDay() + 6) % 7;
-
-  return {
-    date,
-    dayIndex,
-    workout: program[dayIndex] || null,
-  };
+function header() {
+  return `
+    <header class="header">
+      <div>
+        <div class="brand">
+          FORGE<span class="accent">.</span>
+        </div>
+        <p class="eyebrow muted"
+          style="margin-top:6px">
+          Built by discipline
+        </p>
+      </div>
+    </header>
+  `;
 }
 
-function navigation(active = 'home') {
+function navigation(active) {
   const items = [
     ['home', 'Home'],
     ['workout', 'Workout'],
@@ -83,10 +81,8 @@ function navigation(active = 'home') {
   `;
 }
 
-function renderDashboard() {
-  const { date, dayIndex, workout } = getToday();
-
-  const formattedDate = date.toLocaleDateString(
+function formatDate(value) {
+  return new Date(value).toLocaleDateString(
     'en-CA',
     {
       weekday: 'long',
@@ -94,142 +90,82 @@ function renderDashboard() {
       day: 'numeric',
     }
   );
+}
 
-  app.innerHTML = `
-    <header class="header">
-      <div>
-        <div class="brand">
-          FORGE<span class="accent">.</span>
-        </div>
-        <p class="eyebrow muted"
-          style="margin-top:6px">
-          Built by discipline
-        </p>
-      </div>
-    </header>
+function getToday() {
+  const date = new Date();
+  const dayIndex = (date.getDay() + 6) % 7;
 
-    <p class="muted" style="font-size:14px">
-      ${formattedDate}
-    </p>
+  return {
+    date,
+    dayIndex,
+    workout: program[dayIndex] || null,
+  };
+}
 
-    <h1 style="margin-top:8px">
-      Ready to train?
-    </h1>
+function getWeekStart() {
+  const date = new Date();
+  const offset = (date.getDay() + 6) % 7;
 
-    <section class="section">
-      <h2 class="section-title">
-        Today's workout
-      </h2>
+  date.setDate(date.getDate() - offset);
+  date.setHours(0, 0, 0, 0);
 
-      <div class="card stack">
-        <p class="eyebrow accent">
-          ${workout ? 'Strength training' : 'Recovery'}
-        </p>
+  return date;
+}
 
-        <h1>
-          ${workout ? workout.name + ' Day' : 'Rest Day'}
-        </h1>
+function getWeeklyHistory() {
+  const start = getWeekStart();
+  const end = new Date(start);
 
-        <p class="muted">
-          ${workout
-            ? workout.muscles
-            : 'Recover, recharge and prepare.'}
-        </p>
+  end.setDate(end.getDate() + 7);
 
-        <div class="row between"
-          style="font-size:13px">
-          <span class="muted">
-            ${workout ? '45–60 min' : 'Active recovery'}
-          </span>
-          <span class="muted">
-            ${workout ? 'Dumbbells' : 'Optional cardio'}
-          </span>
-        </div>
+  return history.filter(session => {
+    const date = new Date(session.completedAt);
+    return date >= start && date < end;
+  });
+}
 
-        <button class="primary-button"
-          data-page="workout">
-          ${workout ? 'Start workout →' : 'View training plan →'}
-        </button>
-      </div>
-    </section>
+function sessionStats(session) {
+  let sets = 0;
+  let volume = 0;
 
-    <section class="section">
-      <div class="row between section-title">
-        <h2>This week</h2>
-        <span class="muted"
-          style="font-size:12px">
-          0 / 5 workouts
-        </span>
-      </div>
+  for (const exercise of session.exercises) {
+    for (const set of exercise.logs) {
+      if (!set.completed) continue;
 
-      <div class="card">
-        <div style="
-          display:grid;
-          grid-template-columns:repeat(7,1fr);
-          gap:7px;
-          text-align:center;
-        ">
-          ${['M','T','W','T','F','S','S']
-            .map((day, index) => `
-              <div>
-                <p class="muted"
-                  style="font-size:12px;margin-bottom:10px">
-                  ${day}
-                </p>
+      sets++;
 
-                <div style="
-                  background:var(--surface-raised);
-                  border:1px solid ${
-                    index === dayIndex
-                      ? 'var(--accent)'
-                      : 'var(--border)'
-                  };
-                  color:${
-                    index === dayIndex
-                      ? 'var(--accent)'
-                      : 'var(--muted)'
-                  };
-                  border-radius:10px;
-                  padding:12px 0;
-                ">
-                  ${index < 5 ? '○' : '—'}
-                </div>
-              </div>
-            `).join('')}
-        </div>
-      </div>
-    </section>
+      if (exercise.unit === 'seconds') continue;
+      if (exercise.weightMode === 'bodyweight') continue;
 
-    <section class="section">
-      <h2 class="section-title">
-        Training overview
-      </h2>
+      const multiplier =
+        exercise.weightMode === 'per-dumbbell' ||
+        exercise.weightMode === 'per-side'
+          ? 2
+          : 1;
 
-      <div class="stats-grid">
-        ${statCard('Workouts', '0')}
-        ${statCard('Completed sets', '0')}
-        ${statCard('Training volume', '0 lb')}
-        ${statCard('Personal records', '0')}
-      </div>
-    </section>
+      volume +=
+        (set.weight || 0) *
+        set.reps *
+        multiplier;
+    }
+  }
 
-    <section class="section">
-      <h2 class="section-title">
-        Recent activity
-      </h2>
+  return { sets, volume };
+}
 
-      <div class="card">
-        <h3>No workouts yet</h3>
-        <p class="muted"
-          style="margin-top:8px;font-size:14px">
-          Your training history will appear here
-          after your first completed workout.
-        </p>
-      </div>
-    </section>
+function getStats(sessions) {
+  return sessions.reduce(
+    (total, session) => {
+      const stats = sessionStats(session);
 
-    ${navigation('home')}
-  `;
+      total.sets += stats.sets;
+      total.volume += stats.volume;
+
+      return total;
+    },
+    { sets: 0, volume: 0 }
+  );
 }
 
 function statCard(label, value) {
@@ -244,15 +180,214 @@ function statCard(label, value) {
   `;
 }
 
-function renderWorkout() {
+function progressBar(percentage) {
+  return `
+    <div style="
+      height:7px;
+      background:var(--surface-raised);
+      border-radius:20px;
+      overflow:hidden;
+    ">
+      <div style="
+        width:${percentage}%;
+        height:100%;
+        background:var(--accent);
+        border-radius:20px;
+        transition:width .2s ease;
+      "></div>
+    </div>
+  `;
+}
+
+function renderDashboard() {
+  const { date, dayIndex, workout } = getToday();
+  const active = getCurrentWorkout();
+  const weekly = getWeeklyHistory();
+  const stats = getStats(weekly);
+  const progress = getWorkoutProgress(active);
+
+  const completedDays = new Set(
+    weekly.map(session =>
+      (new Date(session.completedAt).getDay() + 6) % 7
+    )
+  );
+
   app.innerHTML = `
-    <header class="header">
-      <div class="brand">
-        FORGE<span class="accent">.</span>
+    ${header()}
+
+    <p class="muted" style="font-size:14px">
+      ${formatDate(date)}
+    </p>
+
+    <h1 style="margin-top:8px">
+      Ready to train?
+    </h1>
+
+    <section class="section">
+      <h2 class="section-title">
+        ${active ? 'Active workout' : "Today's workout"}
+      </h2>
+
+      <div class="card stack">
+        <p class="eyebrow accent">
+          ${active
+            ? 'In progress'
+            : workout
+              ? 'Strength training'
+              : 'Recovery'}
+        </p>
+
+        <h1>
+          ${active
+            ? active.name + ' Day'
+            : workout
+              ? workout.name + ' Day'
+              : 'Rest Day'}
+        </h1>
+
+        ${active ? `
+          <p class="muted">
+            ${progress.completed} of
+            ${progress.total} sets completed
+          </p>
+          ${progressBar(progress.percentage)}
+        ` : `
+          <p class="muted">
+            ${workout
+              ? workout.muscles
+              : 'Recover, recharge and prepare.'}
+          </p>
+
+          <div class="row between"
+            style="font-size:13px">
+            <span class="muted">
+              ${workout ? '45–60 min' : 'Active recovery'}
+            </span>
+            <span class="muted">
+              ${workout ? 'Dumbbells' : 'Optional cardio'}
+            </span>
+          </div>
+        `}
+
+        <button class="primary-button"
+          ${active
+            ? 'data-page="workout"'
+            : workout
+              ? `data-start="${workout.id}"`
+              : 'data-page="workout"'}>
+          ${active
+            ? 'Resume workout →'
+            : workout
+              ? 'Start workout →'
+              : 'View training plan →'}
+        </button>
       </div>
-    </header>
+    </section>
+
+    <section class="section">
+      <div class="row between section-title">
+        <h2>This week</h2>
+        <span class="muted"
+          style="font-size:12px">
+          ${weekly.length} / 5 workouts
+        </span>
+      </div>
+
+      <div class="card">
+        <div style="
+          display:grid;
+          grid-template-columns:repeat(7,1fr);
+          gap:7px;
+          text-align:center;
+        ">
+          ${['M','T','W','T','F','S','S']
+            .map((day, index) => {
+              const done = completedDays.has(index);
+
+              return `
+                <div>
+                  <p class="muted"
+                    style="font-size:12px;margin-bottom:10px">
+                    ${day}
+                  </p>
+                  <div style="
+                    background:${done
+                      ? 'var(--accent)'
+                      : 'var(--surface-raised)'};
+                    color:${done
+                      ? 'var(--bg)'
+                      : index === dayIndex
+                        ? 'var(--accent)'
+                        : 'var(--muted)'};
+                    border:1px solid ${index === dayIndex
+                      ? 'var(--accent)'
+                      : 'var(--border)'};
+                    border-radius:10px;
+                    padding:12px 0;
+                  ">
+                    ${done ? '✓' : index < 5 ? '○' : '—'}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">
+        Training overview
+      </h2>
+
+      <div class="stats-grid">
+        ${statCard('Weekly workouts', weekly.length)}
+        ${statCard('Completed sets', stats.sets)}
+        ${statCard(
+          'Weekly volume',
+          stats.volume.toLocaleString() + ' lb'
+        )}
+        ${statCard('Total workouts', history.length)}
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">
+        Recent activity
+      </h2>
+
+      <div class="stack">
+        ${history.length
+          ? history.slice(0, 3).map(historyCard).join('')
+          : `
+            <div class="card">
+              <h3>No workouts yet</h3>
+              <p class="muted"
+                style="margin-top:8px;font-size:14px">
+                Your training history will appear here
+                after your first completed workout.
+              </p>
+            </div>
+          `}
+      </div>
+    </section>
+
+    ${navigation('home')}
+  `;
+}
+
+function renderWorkout() {
+  const active = getCurrentWorkout();
+
+  if (active) {
+    renderActiveWorkout(active);
+    return;
+  }
+
+  app.innerHTML = `
+    ${header()}
 
     <h1>Training plan</h1>
+
     <p class="muted" style="margin-top:8px">
       Push · Pull · Legs · Upper · Lower
     </p>
@@ -263,11 +398,23 @@ function renderWorkout() {
           <p class="eyebrow accent">
             ${workout.day}
           </p>
+
           <h2>${workout.name} Day</h2>
+
           <p class="muted">${workout.muscles}</p>
-          <p class="muted" style="font-size:12px">
-            Exercise tracking coming next
+
+          <p class="muted" style="font-size:13px">
+            ${workout.exercises.length} exercises ·
+            ${workout.exercises.reduce(
+              (total, exercise) => total + exercise.sets,
+              0
+            )} sets
           </p>
+
+          <button class="primary-button"
+            data-start="${workout.id}">
+            Start ${workout.name} →
+          </button>
         </div>
       `).join('')}
     </section>
@@ -276,49 +423,522 @@ function renderWorkout() {
   `;
 }
 
-function renderPlaceholder(page) {
-  const title = page === 'progress'
-    ? 'Your progress'
-    : 'Your profile';
+function weightLabel(exercise) {
+  switch (exercise.weightMode) {
+    case 'bodyweight':
+      return 'Bodyweight';
+    case 'single-dumbbell':
+      return 'Single dumbbell';
+    case 'per-side':
+      return 'Weight per side';
+    default:
+      return 'Weight per dumbbell';
+  }
+}
+
+function renderExercise(exercise) {
+  const completed = exercise.logs.filter(
+    set => set.completed
+  ).length;
+
+  const bodyweight =
+    exercise.weightMode === 'bodyweight';
+
+  const unit =
+    exercise.unit === 'seconds' ? 'SEC' : 'REPS';
+
+  const previous = exercise.previous?.sets || [];
+
+  return `
+    <div class="card stack"
+      style="padding:16px">
+
+      <div class="row between">
+        <p class="eyebrow accent">
+          ${exercise.muscle}
+        </p>
+
+        <span class="muted"
+          style="font-size:12px">
+          ${completed}/${exercise.logs.length}
+        </span>
+      </div>
+
+      <h2 style="font-size:19px">
+        ${exercise.name}
+      </h2>
+
+      <p class="muted" style="font-size:13px">
+        ${exercise.sets} sets ×
+        ${exercise.minReps}–${exercise.maxReps}
+        ${exercise.unit}
+      </p>
+
+      <p class="muted" style="font-size:12px">
+        ${weightLabel(exercise)}
+        ${exercise.id === 'split-squat' ||
+          exercise.weightMode === 'per-side'
+            ? ' · Reps per side'
+            : ''}
+      </p>
+
+      <div style="
+        border-top:1px solid var(--border);
+        padding-top:12px;
+        font-size:12px;
+        color:var(--muted);
+      ">
+        ${previous.length
+          ? 'Last: ' + previous.map(set =>
+              bodyweight
+                ? `${set.reps} ${exercise.unit}`
+                : `${set.weight} lb × ${set.reps}`
+            ).join(' · ')
+          : 'First session — establish your baseline'}
+      </div>
+
+      <div style="
+        display:grid;
+        grid-template-columns:26px 1fr 1fr 44px;
+        gap:8px;
+        text-align:center;
+        font-size:10px;
+        color:var(--muted);
+      ">
+        <span>SET</span>
+        <span>${bodyweight ? 'LOAD' : 'LB'}</span>
+        <span>${unit}</span>
+        <span>DONE</span>
+      </div>
+
+      ${exercise.logs.map((set, index) => `
+        <div style="
+          display:grid;
+          grid-template-columns:26px 1fr 1fr 44px;
+          gap:8px;
+          align-items:center;
+          text-align:center;
+        ">
+
+          <span style="
+            color:${set.completed
+              ? 'var(--accent)'
+              : 'var(--muted)'};
+            font-size:14px;
+          ">
+            ${index + 1}
+          </span>
+
+          ${bodyweight
+            ? '<span class="muted" style="font-size:12px">BW</span>'
+            : `
+              <input
+                type="number"
+                inputmode="decimal"
+                min="0"
+                max="52.5"
+                step="any"
+                placeholder="—"
+                aria-label="${exercise.name} set ${index + 1} weight"
+                data-exercise="${exercise.id}"
+                data-index="${index}"
+                data-field="weight"
+                value="${set.weight ?? ''}"
+                ${set.completed ? 'disabled' : ''}
+              />
+            `}
+
+          <input
+            type="number"
+            inputmode="numeric"
+            min="1"
+            step="1"
+            aria-label="${exercise.name} set ${index + 1} ${exercise.unit}"
+            data-exercise="${exercise.id}"
+            data-index="${index}"
+            data-field="reps"
+            value="${set.reps ?? ''}"
+            ${set.completed ? 'disabled' : ''}
+          />
+
+          <button
+            aria-label="${set.completed
+              ? 'Uncheck'
+              : 'Complete'} set ${index + 1}"
+            aria-pressed="${set.completed}"
+            data-check="${exercise.id}"
+            data-index="${index}"
+            style="
+              width:44px;
+              height:44px;
+              background:${set.completed
+                ? 'var(--accent)'
+                : 'var(--surface-raised)'};
+              color:${set.completed
+                ? 'var(--bg)'
+                : 'var(--muted)'};
+              font-size:21px;
+              font-weight:700;
+            ">
+            ✓
+          </button>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderActiveWorkout(session) {
+  const progress = getWorkoutProgress(session);
 
   app.innerHTML = `
-    <header class="header">
-      <div class="brand">
-        FORGE<span class="accent">.</span>
-      </div>
-    </header>
+    ${header()}
 
-    <h1>${title}</h1>
+    <p class="eyebrow accent">
+      Workout in progress
+    </p>
+
+    <h1 style="margin-top:8px">
+      ${session.name} Day
+    </h1>
 
     <section class="section">
       <div class="card stack">
-        <h3>Coming soon</h3>
-        <p class="muted">
-          This feature will be added in a future update.
+        <div class="row between">
+          <span class="muted">
+            Workout progress
+          </span>
+          <strong class="accent">
+            ${progress.percentage}%
+          </strong>
+        </div>
+
+        ${progressBar(progress.percentage)}
+
+        <p class="muted" style="font-size:13px">
+          ${progress.completed} of
+          ${progress.total} sets completed
+        </p>
+
+        <p class="accent" style="font-size:12px">
+          Saved on this device
         </p>
       </div>
     </section>
 
-    ${navigation(page)}
+    <section class="section stack">
+      ${session.exercises.map(renderExercise).join('')}
+    </section>
+
+    <section class="section stack">
+      <button class="primary-button"
+        data-action="finish">
+        Finish workout
+      </button>
+
+      <button class="secondary-button"
+        data-page="home">
+        Save & return home
+      </button>
+
+      <button data-action="discard"
+        style="
+          background:transparent;
+          color:var(--danger);
+          font-size:13px;
+        ">
+        Discard workout
+      </button>
+    </section>
+
+    ${navigation('workout')}
   `;
 }
 
-app.addEventListener('click', event => {
-  const button = event.target.closest('[data-page]');
+function historyCard(session) {
+  const stats = sessionStats(session);
 
-  if (!button) return;
+  return `
+    <div class="card stack">
+      <div class="row between">
+        <h3>${session.name} Day</h3>
+        <span class="accent"
+          style="font-size:12px">
+          Completed
+        </span>
+      </div>
 
-  const page = button.dataset.page;
+      <p class="muted" style="font-size:13px">
+        ${formatDate(session.completedAt)}
+      </p>
 
-  if (page === 'home') {
-    renderDashboard();
-  } else if (page === 'workout') {
-    renderWorkout();
-  } else {
-    renderPlaceholder(page);
+      <div class="row between"
+        style="font-size:13px">
+        <span>${stats.sets} sets</span>
+        <span>${stats.volume.toLocaleString()} lb</span>
+      </div>
+    </div>
+  `;
+}
+
+function renderProgress() {
+  const stats = getStats(history);
+
+  app.innerHTML = `
+    ${header()}
+
+    <h1>Your progress</h1>
+
+    <section class="section">
+      <div class="stats-grid">
+        ${statCard('Total workouts', history.length)}
+        ${statCard('Total sets', stats.sets)}
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">
+        Workout history
+      </h2>
+
+      <div class="stack">
+        ${history.length
+          ? history.map(historyCard).join('')
+          : `
+            <div class="card">
+              <p class="muted">
+                Complete your first workout to
+                begin tracking your progress.
+              </p>
+            </div>
+          `}
+      </div>
+    </section>
+
+    ${navigation('progress')}
+  `;
+}
+
+function renderProfile() {
+  app.innerHTML = `
+    ${header()}
+
+    <h1>Your profile</h1>
+
+    <section class="section stack">
+      <div class="card stack">
+        <p class="eyebrow accent">Training</p>
+        <h2>PPLUL</h2>
+        <p class="muted">
+          5 workouts per week
+        </p>
+        <p class="muted">
+          45–60 minutes per session
+        </p>
+      </div>
+
+      <div class="card stack">
+        <p class="eyebrow accent">Equipment</p>
+        <h3>Home gym</h3>
+        <p class="muted">
+          Adjustable dumbbells · 52.5 lb each
+        </p>
+        <p class="muted">
+          Adjustable bench · Treadmill · Bike
+        </p>
+      </div>
+
+      <div class="card stack">
+        <p class="eyebrow accent">Data</p>
+        <h3>Local storage</h3>
+        <p class="muted">
+          Workout records are stored on this device.
+          Export and restoration will be added soon.
+        </p>
+      </div>
+
+      <p class="muted"
+        style="font-size:12px;text-align:center">
+        FORGE v0.2
+      </p>
+    </section>
+
+    ${navigation('profile')}
+  `;
+}
+
+function render(page = currentPage, scroll = true) {
+  currentPage = page;
+
+  switch (page) {
+    case 'workout':
+      renderWorkout();
+      break;
+    case 'progress':
+      renderProgress();
+      break;
+    case 'profile':
+      renderProfile();
+      break;
+    default:
+      renderDashboard();
   }
 
-  window.scrollTo(0, 0);
+  if (scroll) window.scrollTo(0, 0);
+}
+
+function showError(error) {
+  console.error(error);
+
+  alert(
+    error.message ||
+    'Something went wrong. Please try again.'
+  );
+}
+
+let pendingEdits = Promise.resolve();
+
+app.addEventListener('change', event => {
+  const input = event.target;
+
+  if (!input.matches('[data-field]')) return;
+
+  const exerciseId = input.dataset.exercise;
+  const index = Number(input.dataset.index);
+  const field = input.dataset.field;
+  const value = input.value;
+
+  pendingEdits = pendingEdits
+    .catch(() => {})
+    .then(() =>
+      updateSet(exerciseId, index, {
+        [field]: value,
+      })
+    )
+    .catch(error => {
+      showError(error);
+      render(currentPage, false);
+      throw error;
+    });
+
+  pendingEdits.catch(() => {});
 });
 
-renderDashboard();
+app.addEventListener('click', async event => {
+  const button = event.target.closest('button');
+
+  if (!button || busy) return;
+
+  busy = true;
+  button.disabled = true;
+
+  try {
+    await pendingEdits;
+
+    if (button.dataset.page) {
+      render(button.dataset.page);
+      return;
+    }
+
+    if (button.dataset.start) {
+      await startWorkout(button.dataset.start);
+      render('workout');
+      return;
+    }
+
+    if (button.dataset.check) {
+      const exerciseId = button.dataset.check;
+      const index = Number(button.dataset.index);
+
+      const session = getCurrentWorkout();
+
+      const exercise = session.exercises.find(
+        item => item.id === exerciseId
+      );
+
+      const set = exercise.logs[index];
+
+      await updateSet(exerciseId, index, {
+        completed: !set.completed,
+      });
+
+      render('workout', false);
+      return;
+    }
+
+    if (button.dataset.action === 'finish') {
+      const progress = getWorkoutProgress();
+
+      if (progress.completed === 0) {
+        alert('Complete at least one set first.');
+        return;
+      }
+
+      if (
+        progress.completed < progress.total &&
+        !confirm(
+          'Some sets are unfinished. Finish this workout anyway?'
+        )
+      ) {
+        return;
+      }
+
+      await finishWorkout();
+      history = await getCompletedSessions();
+
+      render('home');
+
+      alert('Workout saved. Great work!');
+      return;
+    }
+
+    if (button.dataset.action === 'discard') {
+      if (!confirm(
+        'Discard this workout and delete its recorded sets?'
+      )) {
+        return;
+      }
+
+      await discardWorkout();
+      render('workout');
+    }
+  } catch (error) {
+    showError(error);
+    pendingEdits = Promise.resolve();
+    render(currentPage, false);
+  } finally {
+    busy = false;
+    button.disabled = false;
+  }
+});
+
+async function initialize() {
+  app.innerHTML = `
+    ${header()}
+    <p class="muted">Loading your training data...</p>
+  `;
+
+  try {
+    await openDatabase();
+    await loadWorkout();
+
+    history = await getCompletedSessions();
+
+    render('home');
+  } catch (error) {
+    console.error(error);
+
+    app.innerHTML = `
+      ${header()}
+      <div class="card stack">
+        <h2>Unable to load FORGE</h2>
+        <p class="muted">
+          Local storage could not be opened.
+          Try reopening the application.
+        </p>
+      </div>
+    `;
+  }
+}
+
+initialize();
