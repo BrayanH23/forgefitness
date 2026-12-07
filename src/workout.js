@@ -1,308 +1,435 @@
 
+import { program } from './program.js';
+
 import {
-  getCurrentWorkout,
-  getRestRemaining,
-  getWorkoutDuration,
-  adjustRest,
-  skipRest,
-} from './workout.js';
+  saveSession,
+  getActiveSession,
+  getCompletedSessions,
+  deleteSession,
+} from './db.js';
 
-const style = document.createElement('style');
+let activeSession = null;
+let operationQueue = Promise.resolve();
 
-style.textContent = `
-  #forge-rest-timer {
-    position: fixed;
-    left: 16px;
-    right: 16px;
-    bottom: calc(82px + env(safe-area-inset-bottom));
-    z-index: 100;
-    padding: 16px;
-    border: 1px solid #454e35;
-    border-radius: 20px;
-    background: #1c1c1e;
-    box-shadow: 0 8px 30px #0008;
-    color: #f5f5f5;
-  }
-
-  #forge-rest-timer[hidden] {
-    display: none !important;
-  }
-
-  .forge-timer-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  .forge-timer-label {
-    color: #c6fa79;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 2px;
-  }
-
-  #forge-rest-countdown {
-    font-size: 34px;
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-    line-height: 1.2;
-    margin-top: 4px;
-  }
-
-  .forge-timer-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    margin-top: 12px;
-  }
-
-  #forge-rest-timer button {
-    background: #2c2c2e;
-    color: #f5f5f5;
-    border: 1px solid #38383a;
-    border-radius: 10px;
-    min-height: 44px;
-    padding: 10px 16px;
-    font-size: 13px;
-    font-weight: 600;
-  }
-
-  #forge-rest-timer button:active {
-    opacity: .7;
-  }
-
-  #forge-workout-duration {
-    display: inline-block;
-    color: #a1a1a6;
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-    margin-top: 10px;
-  }
-
-  input[data-field]:disabled {
-    opacity: 1 !important;
-    color: #d1d1d6 !important;
-    -webkit-text-fill-color: #d1d1d6;
-  }
-
-  input[data-field] {
-    font-size: 16px !important;
-  }
-
-  body.forge-rest-visible #app {
-    padding-bottom: calc(
-      260px + env(safe-area-inset-bottom)
-    );
-  }
-`;
-
-document.head.appendChild(style);
-
-const timer = document.createElement('aside');
-
-timer.id = 'forge-rest-timer';
-timer.hidden = true;
-timer.setAttribute('aria-label', 'Rest timer');
-
-timer.innerHTML = `
-  <div class="forge-timer-top">
-    <div>
-      <div class="forge-timer-label">
-        REST & RECOVER
-      </div>
-      <div id="forge-rest-countdown">
-        02:00
-      </div>
-    </div>
-
-    <button data-rest-action="skip">
-      Skip rest
-    </button>
-  </div>
-
-  <div class="forge-timer-actions">
-    <button data-rest-action="minus">
-      −15 sec
-    </button>
-
-    <button data-rest-action="plus">
-      +15 sec
-    </button>
-  </div>
-`;
-
-document.body.appendChild(timer);
-
-function formatTime(seconds) {
-  const minutes = Math.floor(seconds / 60);
-  const remaining = seconds % 60;
-
-  return (
-    String(minutes).padStart(2, '0') +
-    ':' +
-    String(remaining).padStart(2, '0')
-  );
+function enqueue(operation) {
+  const result = operationQueue.then(operation);
+  operationQueue = result.catch(() => {});
+  return result;
 }
 
-function isWorkoutPage() {
-  return Boolean(
-    document.querySelector(
-      '.nav-item.active[data-page="workout"]'
+export function loadWorkout() {
+  return enqueue(async () => {
+    activeSession = await getActiveSession();
+    return getCurrentWorkout();
+  });
+}
+
+export function getCurrentWorkout() {
+  return activeSession
+    ? structuredClone(activeSession)
+    : null;
+}
+
+export async function getPreviousPerformance(
+  exerciseId
+) {
+  const sessions = await getCompletedSessions();
+
+  for (const session of sessions) {
+    const exercise = session.exercises.find(
+      item => item.id === exerciseId
+    );
+
+    if (!exercise) continue;
+
+    const completedSets = exercise.logs.filter(
+      set => set.completed
+    );
+
+    if (completedSets.length) {
+      return {
+        date: session.completedAt,
+        sets: completedSets,
+      };
+    }
+  }
+
+  return null;
+}
+
+export function startWorkout(workoutId) {
+  return enqueue(async () => {
+    const existing = await getActiveSession();
+
+    if (existing) {
+      activeSession = existing;
+      return getCurrentWorkout();
+    }
+
+    const template = program.find(
+      workout => workout.id === workoutId
+    );
+
+    if (!template) {
+      throw new Error('Workout not found.');
+    }
+
+    const exercises = await Promise.all(
+      template.exercises.map(async exercise => {
+        const previous =
+          await getPreviousPerformance(exercise.id);
+
+        return {
+          ...exercise,
+          previous,
+          logs: Array.from(
+            { length: exercise.sets },
+            (_, index) => {
+              const lastSet = previous?.sets.find(
+                set => set.number === index + 1
+              );
+
+              const reference =
+                lastSet ??
+                previous?.sets.at(-1);
+
+              return {
+                number: index + 1,
+                weight:
+                  exercise.weightMode === 'bodyweight'
+                    ? 0
+                    : reference?.weight ??
+                      exercise.weight ??
+                      null,
+                reps:
+                  lastSet?.reps ??
+                  exercise.minReps,
+                completed: false,
+                completedAt: null,
+              };
+            }
+          ),
+        };
+      })
+    );
+
+    const session = {
+      id: crypto.randomUUID(),
+      workoutId: template.id,
+      name: template.name,
+      status: 'active',
+      startedAt: new Date().toISOString(),
+      completedAt: null,
+      restEndsAt: null,
+      exercises,
+    };
+
+    activeSession = await saveSession(session);
+
+    return getCurrentWorkout();
+  });
+}
+
+function validateWeight(weight) {
+  if (
+    weight === null ||
+    !Number.isFinite(weight) ||
+    weight < 0 ||
+    weight > 52.5
+  ) {
+    throw new Error(
+      'Enter a valid dumbbell weight between 0 and 52.5 lb.'
+    );
+  }
+}
+
+function validateSet(exercise, set) {
+  if (exercise.weightMode !== 'bodyweight') {
+    validateWeight(set.weight);
+  }
+
+  if (
+    !Number.isInteger(set.reps) ||
+    set.reps <= 0
+  ) {
+    throw new Error(
+      'Enter a valid number of repetitions or seconds.'
+    );
+  }
+}
+
+export function getRecommendedRest(exercise) {
+  if (
+    exercise.unit === 'seconds' ||
+    exercise.muscle === 'Core'
+  ) {
+    return 60;
+  }
+
+  const compoundExercises = [
+    'flat-press',
+    'incline-press',
+    'shoulder-press',
+    'single-arm-row',
+    'chest-supported-row',
+    'goblet-squat',
+    'romanian-deadlift',
+    'split-squat',
+    'hip-thrust',
+  ];
+
+  return compoundExercises.includes(exercise.id)
+    ? 120
+    : 90;
+}
+
+export function updateSet(
+  exerciseId,
+  setIndex,
+  changes
+) {
+  return enqueue(async () => {
+    if (!activeSession) {
+      throw new Error('No active workout.');
+    }
+
+    const next = structuredClone(activeSession);
+
+    const exercise = next.exercises.find(
+      item => item.id === exerciseId
+    );
+
+    if (!exercise) {
+      throw new Error('Exercise not found.');
+    }
+
+    const set = exercise.logs[setIndex];
+
+    if (!set) {
+      throw new Error('Set not found.');
+    }
+
+    if ('weight' in changes) {
+      const weight =
+        changes.weight === '' ||
+        changes.weight === null
+          ? null
+          : Number(changes.weight);
+
+      if (weight !== null) {
+        validateWeight(weight);
+      }
+
+      set.weight = weight;
+
+      // Fill only subsequent empty sets.
+      if (
+        weight !== null &&
+        exercise.weightMode !== 'bodyweight'
+      ) {
+        for (
+          let i = setIndex + 1;
+          i < exercise.logs.length;
+          i++
+        ) {
+          const followingSet = exercise.logs[i];
+
+          if (
+            !followingSet.completed &&
+            followingSet.weight == null
+          ) {
+            followingSet.weight = weight;
+          }
+        }
+      }
+    }
+
+    if ('reps' in changes) {
+      set.reps =
+        changes.reps === '' ||
+        changes.reps === null
+          ? null
+          : Number(changes.reps);
+    }
+
+    if ('completed' in changes) {
+      const wasCompleted = set.completed;
+
+      set.completed = Boolean(
+        changes.completed
+      );
+
+      set.completedAt = set.completed
+        ? new Date().toISOString()
+        : null;
+
+      if (set.completed && !wasCompleted) {
+        const progress = getWorkoutProgress(next);
+
+        next.restEndsAt =
+          progress.completed < progress.total
+            ? Date.now() +
+              getRecommendedRest(exercise) * 1000
+            : null;
+      }
+
+      if (!set.completed) {
+        next.restEndsAt = null;
+      }
+    }
+
+    if (set.completed) {
+      validateSet(exercise, set);
+    }
+
+    activeSession = await saveSession(next);
+
+    return getCurrentWorkout();
+  });
+}
+
+export function getRestRemaining(
+  session = activeSession
+) {
+  if (!session?.restEndsAt) return 0;
+
+  return Math.max(
+    0,
+    Math.ceil(
+      (session.restEndsAt - Date.now()) / 1000
     )
   );
 }
 
-function updateDuration(session) {
-  if (!session || !isWorkoutPage()) return;
+export function adjustRest(seconds) {
+  return enqueue(async () => {
+    if (!activeSession) return null;
 
-  let duration = document.querySelector(
-    '#forge-workout-duration'
-  );
+    if (!Number.isFinite(seconds)) {
+      throw new Error('Invalid rest duration.');
+    }
 
-  if (!duration) {
-    const heading = document.querySelector(
-      '#app h1'
+    const next = structuredClone(activeSession);
+
+    const remaining = Math.max(
+      0,
+      getRestRemaining(next) + seconds
     );
 
-    if (!heading) return;
+    next.restEndsAt = remaining > 0
+      ? Date.now() + remaining * 1000
+      : null;
 
-    duration = document.createElement('span');
-    duration.id = 'forge-workout-duration';
+    activeSession = await saveSession(next);
 
-    heading.insertAdjacentElement(
-      'afterend',
-      duration
-    );
-  }
-
-  duration.textContent =
-    'Elapsed time · ' +
-    formatTime(getWorkoutDuration(session));
+    return getCurrentWorkout();
+  });
 }
 
-let previousSession = null;
+export function skipRest() {
+  return enqueue(async () => {
+    if (!activeSession) return null;
 
-function synchronizeWeights(session) {
+    const next = {
+      ...structuredClone(activeSession),
+      restEndsAt: null,
+    };
+
+    activeSession = await saveSession(next);
+
+    return getCurrentWorkout();
+  });
+}
+
+export function getWorkoutDuration(
+  session = activeSession
+) {
+  if (!session) return 0;
+
+  const start = new Date(
+    session.startedAt
+  ).getTime();
+
+  const end = session.completedAt
+    ? new Date(session.completedAt).getTime()
+    : Date.now();
+
+  return Math.max(
+    0,
+    Math.floor((end - start) / 1000)
+  );
+}
+
+export function getWorkoutProgress(
+  session = activeSession
+) {
   if (!session) {
-    previousSession = null;
-    return;
+    return {
+      completed: 0,
+      total: 0,
+      percentage: 0,
+    };
   }
 
-  if (
-    previousSession &&
-    previousSession.id === session.id
-  ) {
-    for (const exercise of session.exercises) {
-      const previousExercise =
-        previousSession.exercises.find(
-          item => item.id === exercise.id
-        );
+  const sets = session.exercises.flatMap(
+    exercise => exercise.logs
+  );
 
-      if (!previousExercise) continue;
+  const completed = sets.filter(
+    set => set.completed
+  ).length;
 
-      exercise.logs.forEach((set, index) => {
-        const oldSet =
-          previousExercise.logs[index];
-
-        if (!oldSet) return;
-
-        if (
-          oldSet.weight == null &&
-          set.weight != null &&
-          !set.completed
-        ) {
-          const input = document.querySelector(
-            `[data-exercise="${exercise.id}"]` +
-            `[data-index="${index}"]` +
-            `[data-field="weight"]`
-          );
-
-          if (
-            input &&
-            input !== document.activeElement &&
-            input.value === ''
-          ) {
-            input.value = set.weight;
-          }
-        }
-      });
-    }
-  }
-
-  previousSession = session;
+  return {
+    completed,
+    total: sets.length,
+    percentage: sets.length
+      ? Math.round(
+          completed / sets.length * 100
+        )
+      : 0,
+  };
 }
 
-function refreshEnhancements() {
-  const session = getCurrentWorkout();
-
-  synchronizeWeights(session);
-  updateDuration(session);
-
-  const remaining = getRestRemaining(session);
-
-  const visible = Boolean(
-    session &&
-    isWorkoutPage() &&
-    remaining > 0
-  );
-
-  timer.hidden = !visible;
-
-  document.body.classList.toggle(
-    'forge-rest-visible',
-    visible
-  );
-
-  if (visible) {
-    document.querySelector(
-      '#forge-rest-countdown'
-    ).textContent = formatTime(remaining);
-  }
-}
-
-let timerBusy = false;
-
-timer.addEventListener('click', async event => {
-  const button = event.target.closest(
-    '[data-rest-action]'
-  );
-
-  if (!button || timerBusy) return;
-
-  timerBusy = true;
-  button.disabled = true;
-
-  try {
-    switch (button.dataset.restAction) {
-      case 'minus':
-        await adjustRest(-15);
-        break;
-
-      case 'plus':
-        await adjustRest(15);
-        break;
-
-      case 'skip':
-        await skipRest();
-        break;
+export function finishWorkout() {
+  return enqueue(async () => {
+    if (!activeSession) {
+      throw new Error('No active workout.');
     }
 
-    refreshEnhancements();
-  } catch (error) {
-    console.error(error);
-    alert('Unable to update the rest timer.');
-  } finally {
-    timerBusy = false;
-    button.disabled = false;
-  }
-});
+    const progress = getWorkoutProgress();
 
-setInterval(refreshEnhancements, 250);
+    if (progress.completed === 0) {
+      throw new Error(
+        'Complete at least one set before finishing.'
+      );
+    }
 
-document.addEventListener(
-  'visibilitychange',
-  refreshEnhancements
-);
+    const completedSession = {
+      ...structuredClone(activeSession),
+      status: 'completed',
+      completedAt: new Date().toISOString(),
+      restEndsAt: null,
+    };
 
-refreshEnhancements();
+    completedSession.durationSeconds =
+      getWorkoutDuration(completedSession);
+
+    const saved = await saveSession(
+      completedSession
+    );
+
+    activeSession = null;
+
+    return saved;
+  });
+}
+
+export function discardWorkout() {
+  return enqueue(async () => {
+    if (!activeSession) return;
+
+    await deleteSession(activeSession.id);
+
+    activeSession = null;
+  });
+}
