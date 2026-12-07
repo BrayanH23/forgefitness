@@ -5,7 +5,14 @@ import {
   openDatabase,
   getCompletedSessions,
   deleteSession,
+  getSetting,
 } from './db.js';
+
+import {
+  downloadBackup,
+  readBackupFile,
+  restoreBackup,
+} from './backup.js';
 
 import {
   loadWorkout,
@@ -22,6 +29,7 @@ const app = document.querySelector('#app');
 let history = [];
 let currentPage = 'home';
 let busy = false;
+let lastBackup = null;
 
 function formatDuration(startedAt, completedAt = null) {
   const start = new Date(startedAt).getTime();
@@ -1027,17 +1035,83 @@ function renderProfile() {
       </div>
 
       <div class="card stack">
-        <p class="eyebrow accent">Data</p>
-        <h3>Local storage</h3>
-        <p class="muted">
-          Workout records are stored on this device.
-          Export and restoration will be added soon.
+        <p class="eyebrow accent">
+          Data management
         </p>
+
+        <h2>Your data. Your control.</h2>
+
+        <p class="muted" style="font-size:13px">
+          Your training history is stored locally
+          on this device.
+        </p>
+
+        <div style="
+          background:var(--surface-raised);
+          border-radius:12px;
+          padding:16px;
+        ">
+          <p class="stat-label">
+            Stored workouts
+          </p>
+
+          <div class="stat-value"
+            style="margin-top:8px">
+            ${history.length}
+          </div>
+        </div>
+
+        <button class="primary-button"
+          data-action="export-backup">
+          ↓ Export backup
+        </button>
+
+        <button class="secondary-button"
+          data-action="restore-backup">
+          ↑ Restore backup
+        </button>
+
+        <input
+          id="backup-file"
+          type="file"
+          accept=".json,application/json"
+          style="display:none"
+        />
+
+        <p class="muted" style="font-size:12px">
+          Last export:
+          ${lastBackup
+            ? new Date(lastBackup).toLocaleString('en-CA')
+            : 'Never'}
+        </p>
+
+        <div style="
+          border-top:1px solid var(--border);
+          padding-top:14px;
+        ">
+          <p class="accent" style="
+            font-size:13px;
+            font-weight:600;
+          ">
+            Private by design
+          </p>
+
+          <p class="muted" style="
+            font-size:12px;
+            margin-top:8px;
+            line-height:1.6;
+          ">
+            No account required. No cloud
+            subscription. Export regularly to
+            protect your training history.
+            Keep your backup files somewhere safe.
+          </p>
+        </div>
       </div>
 
       <p class="muted"
         style="font-size:12px;text-align:center">
-        FORGE v0.2
+        FORGE v0.2.5
       </p>
     </section>
 
@@ -1112,6 +1186,99 @@ app.addEventListener('click', async event => {
 
   try {
     await pendingEdits;
+if (button.dataset.action === 'export-backup') {
+  const result = await downloadBackup();
+
+  lastBackup = await getSetting(
+    'lastBackup',
+    null
+  );
+
+  render('profile', false);
+
+  alert(
+    'Backup generated!\n\n' +
+    'File: ' + result.filename + '\n' +
+    'Completed workouts: ' +
+    result.workouts + '\n\n' +
+    'Make sure the file is saved in your Files app.'
+  );
+
+  return;
+}
+
+if (button.dataset.action === 'restore-backup') {
+  if (getCurrentWorkout()) {
+    alert(
+      'Finish or discard your active workout before restoring a backup.'
+    );
+
+    return;
+  }
+
+  const input = document.querySelector(
+    '#backup-file'
+  );
+
+  input.onchange = async () => {
+    const file = input.files?.[0];
+
+    if (!file || busy) return;
+
+    busy = true;
+
+    try {
+      const data = await readBackupFile(file);
+
+      const completed = data.sessions.filter(
+        session => session.status === 'completed'
+      ).length;
+
+      const approved = confirm(
+        'Restore FORGE backup?\n\n' +
+        'Completed workouts in backup: ' +
+        completed + '\n\n' +
+        'Existing workouts will be preserved. ' +
+        'Duplicate records and unfinished workouts ' +
+        'will be skipped.'
+      );
+
+      if (!approved) return;
+
+      const result = await restoreBackup(data);
+
+      history = await getCompletedSessions();
+
+      await loadWorkout();
+
+      render('profile', false);
+
+      alert(
+        'RESTORE COMPLETE\n\n' +
+        'Workouts imported: ' +
+        result.imported + '\n' +
+        'Duplicates skipped: ' +
+        result.skipped + '\n' +
+        'Unfinished workouts skipped: ' +
+        result.activeSkipped + '\n' +
+        'Settings imported: ' +
+        result.settingsImported + '\n\n' +
+        'Your existing workouts are safe.'
+      );
+    } catch (error) {
+      showError(error);
+    } finally {
+      busy = false;
+      input.value = '';
+    }
+  };
+
+  input.value = '';
+  input.click();
+
+  return;
+}
+
 
     if (button.dataset.history) {
   const session = history.find(
@@ -1254,7 +1421,12 @@ async function initialize() {
 
   try {
     await openDatabase();
-    await loadWorkout();
+await loadWorkout();
+
+lastBackup = await getSetting(
+  'lastBackup',
+  null
+);
 
     history = await getCompletedSessions();
 
