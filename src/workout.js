@@ -205,9 +205,21 @@ export function updateSet(
         : null;
     }
 
-    if (set.completed) {
-      validateSet(exercise, set);
+if (set.completed) {
+  validateSet(exercise, set);
+
+  if (
+    setIndex === 0 &&
+    changes.completed === true &&
+    exercise.weightMode !== 'bodyweight'
+  ) {
+    for (const remaining of exercise.logs.slice(1)) {
+      if (!remaining.completed && remaining.weight === null) {
+        remaining.weight = set.weight;
+      }
     }
+  }
+}
 
     activeSession = await saveSession(next);
 
