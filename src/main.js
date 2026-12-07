@@ -4,6 +4,7 @@ import { program } from './program.js';
 import {
   openDatabase,
   getCompletedSessions,
+  deleteSession,
 } from './db.js';
 
 import {
@@ -756,16 +757,206 @@ function historyCard(session) {
       <div class="row between"
         style="font-size:13px">
         <span>
-  ${stats.sets} sets ·
-  ${formatDuration(
-    session.startedAt,
-    session.completedAt
-  )}
-</span>
-        <span>${stats.volume.toLocaleString()} lb</span>
+          ${stats.sets} sets ·
+          ${formatDuration(
+            session.startedAt,
+            session.completedAt
+          )}
+        </span>
+        <span>
+          ${stats.volume.toLocaleString()} lb
+        </span>
       </div>
+
+      <button class="secondary-button"
+        data-history="${session.id}">
+        View workout details →
+      </button>
     </div>
   `;
+}
+function renderHistoryDetail(session) {
+  const stats = sessionStats(session);
+  const progress = getWorkoutProgress(session);
+
+  app.innerHTML = `
+    ${header()}
+
+    <button class="secondary-button"
+      data-page="progress"
+      style="margin-bottom:20px">
+      ← Workout history
+    </button>
+
+    <p class="eyebrow accent">
+      Completed workout
+    </p>
+
+    <h1 style="margin-top:8px">
+      ${session.name} Day
+    </h1>
+
+    <p class="muted" style="margin-top:8px">
+      ${formatDate(session.completedAt)}
+    </p>
+
+    <section class="section">
+      <div class="stats-grid">
+        ${statCard(
+          'Duration',
+          formatDuration(
+            session.startedAt,
+            session.completedAt
+          )
+        )}
+
+        ${statCard(
+          'Sets completed',
+          progress.completed + '/' + progress.total
+        )}
+
+        ${statCard(
+          'Total volume',
+          stats.volume.toLocaleString() + ' lb'
+        )}
+
+        ${statCard(
+          'Completion',
+          progress.percentage + '%'
+        )}
+      </div>
+    </section>
+
+    <section class="section stack">
+      <h2 class="section-title">
+        Exercise breakdown
+      </h2>
+
+      ${session.exercises.map(exercise => {
+        const completed = exercise.logs.filter(
+          set => set.completed
+        ).length;
+
+        const bodyweight =
+          exercise.weightMode === 'bodyweight';
+
+        return `
+          <div class="card stack">
+            <div class="row between">
+              <p class="eyebrow accent">
+                ${exercise.muscle}
+              </p>
+
+              <span class="muted"
+                style="font-size:12px">
+                ${completed}/${exercise.logs.length}
+              </span>
+            </div>
+
+            <h2 style="font-size:19px">
+              ${exercise.name}
+            </h2>
+
+            <p class="muted"
+              style="font-size:12px">
+              ${weightLabel(exercise)}
+            </p>
+
+            <div style="
+              display:grid;
+              grid-template-columns:1fr 1fr 1fr 1fr;
+              gap:8px;
+              text-align:center;
+              font-size:11px;
+              color:var(--muted);
+              padding:10px 0;
+              border-bottom:1px solid var(--border);
+            ">
+              <span>SET</span>
+              <span>LOAD</span>
+              <span>
+                ${exercise.unit === 'seconds'
+                  ? 'SEC'
+                  : 'REPS'}
+              </span>
+              <span>DONE</span>
+            </div>
+
+            ${exercise.logs.map((set, index) => `
+              <div style="
+                display:grid;
+                grid-template-columns:1fr 1fr 1fr 1fr;
+                gap:8px;
+                text-align:center;
+                align-items:center;
+                padding:12px 0;
+                font-size:14px;
+                border-bottom:1px solid var(--border);
+                opacity:${set.completed ? 1 : 0.45};
+              ">
+                <span>${index + 1}</span>
+
+                <span>
+                  ${!set.completed
+                    ? '—'
+                    : bodyweight
+                      ? 'BW'
+                      : set.weight === null
+                        ? '—'
+                        : set.weight + ' lb'}
+                </span>
+
+                <span>
+                  ${set.completed
+                    ? set.reps ?? '—'
+                    : '—'}
+                </span>
+
+                <span style="
+                  color:${set.completed
+                    ? 'var(--accent)'
+                    : 'var(--muted)'};
+                  font-weight:700;
+                ">
+                  ${set.completed ? '✓' : '—'}
+                </span>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }).join('')}
+    </section>
+
+    <section class="section">
+      <button
+        data-delete-history="${session.id}"
+        style="
+          width:100%;
+          padding:16px;
+          background:transparent;
+          color:var(--danger);
+          border:1px solid var(--danger);
+          border-radius:12px;
+          font-weight:600;
+        ">
+        Delete workout
+      </button>
+
+      <p class="muted" style="
+        text-align:center;
+        font-size:12px;
+        margin-top:10px;
+      ">
+        Deleting a workout permanently removes
+        its recorded sets.
+      </p>
+    </section>
+
+    ${navigation('progress')}
+  `;
+
+  currentPage = 'progress';
+  window.scrollTo(0, 0);
 }
 
 function renderProgress() {
@@ -922,10 +1113,49 @@ app.addEventListener('click', async event => {
   try {
     await pendingEdits;
 
-    if (button.dataset.page) {
-      render(button.dataset.page);
-      return;
-    }
+    if (button.dataset.history) {
+  const session = history.find(
+    item => item.id === button.dataset.history
+  );
+
+  if (!session) {
+    throw new Error('Workout not found.');
+  }
+
+  renderHistoryDetail(session);
+  return;
+}
+
+if (button.dataset.deleteHistory) {
+  const session = history.find(
+    item => item.id === button.dataset.deleteHistory
+  );
+
+  if (!session || session.status !== 'completed') {
+    throw new Error('Completed workout not found.');
+  }
+
+  if (!confirm(
+    'Permanently delete this ' +
+    session.name +
+    ' workout? This cannot be undone.'
+  )) {
+    return;
+  }
+
+  await deleteSession(session.id);
+
+  history = await getCompletedSessions();
+
+  render('progress');
+
+  return;
+}
+
+if (button.dataset.page) {
+  render(button.dataset.page);
+  return;
+}
 
     if (button.dataset.start) {
       await startWorkout(button.dataset.start);
