@@ -1,0 +1,287 @@
+
+import { program } from './program.js';
+
+import {
+  saveSession,
+  getActiveSession,
+  getCompletedSessions,
+  deleteSession,
+} from './db.js';
+
+let activeSession = null;
+
+let operationQueue = Promise.resolve();
+
+function enqueue(operation) {
+  const result = operationQueue.then(operation);
+
+  operationQueue = result.catch(() => {});
+
+  return result;
+}
+
+export function loadWorkout() {
+  return enqueue(async () => {
+    activeSession = await getActiveSession();
+    return activeSession;
+  });
+}
+
+export function getCurrentWorkout() {
+  return activeSession
+    ? structuredClone(activeSession)
+    : null;
+}
+
+export async function getPreviousPerformance(
+  exerciseId
+) {
+  const sessions = await getCompletedSessions();
+
+  for (const session of sessions) {
+    const exercise = session.exercises.find(
+      item => item.id === exerciseId
+    );
+
+    if (!exercise) continue;
+
+    const completedSets = exercise.logs.filter(
+      set => set.completed
+    );
+
+    if (completedSets.length) {
+      return {
+        date: session.completedAt,
+        sets: completedSets,
+      };
+    }
+  }
+
+  return null;
+}
+
+export function startWorkout(workoutId) {
+  return enqueue(async () => {
+    const existing = await getActiveSession();
+
+    if (existing) {
+      activeSession = existing;
+      return getCurrentWorkout();
+    }
+
+    const template = program.find(
+      workout => workout.id === workoutId
+    );
+
+    if (!template) {
+      throw new Error('Workout not found.');
+    }
+
+    const exercises = await Promise.all(
+      template.exercises.map(async exercise => {
+        const previous =
+          await getPreviousPerformance(
+            exercise.id
+          );
+
+        return {
+          ...exercise,
+          previous,
+          logs: Array.from(
+            { length: exercise.sets },
+            (_, index) => {
+              const lastSet =
+                previous?.sets[index];
+
+              return {
+                number: index + 1,
+                weight:
+                  exercise.weightMode ===
+                  'bodyweight'
+                    ? 0
+                    : lastSet?.weight ??
+                      exercise.weight ??
+                      null,
+                reps:
+                  lastSet?.reps ??
+                  exercise.minReps,
+                completed: false,
+                completedAt: null,
+              };
+            }
+          ),
+        };
+      })
+    );
+
+    const session = {
+      id: crypto.randomUUID(),
+      workoutId: template.id,
+      name: template.name,
+      status: 'active',
+      startedAt: new Date().toISOString(),
+      completedAt: null,
+      exercises,
+    };
+
+    activeSession = await saveSession(session);
+
+    return getCurrentWorkout();
+  });
+}
+
+function validateSet(exercise, set) {
+  if (exercise.weightMode !== 'bodyweight') {
+    if (
+      set.weight === null ||
+      !Number.isFinite(set.weight) ||
+      set.weight < 0 ||
+      set.weight > 52.5
+    ) {
+      throw new Error(
+        'Enter a valid dumbbell weight between 0 and 52.5 lb.'
+      );
+    }
+  }
+
+  if (
+    !Number.isInteger(set.reps) ||
+    set.reps <= 0
+  ) {
+    throw new Error(
+      'Enter a valid number of repetitions or seconds.'
+    );
+  }
+}
+
+export function updateSet(
+  exerciseId,
+  setIndex,
+  changes
+) {
+  return enqueue(async () => {
+    if (!activeSession) {
+      throw new Error('No active workout.');
+    }
+
+    const next = structuredClone(activeSession);
+
+    const exercise = next.exercises.find(
+      item => item.id === exerciseId
+    );
+
+    if (!exercise) {
+      throw new Error('Exercise not found.');
+    }
+
+    const set = exercise.logs[setIndex];
+
+    if (!set) {
+      throw new Error('Set not found.');
+    }
+
+    if ('weight' in changes) {
+      set.weight =
+        changes.weight === '' ||
+        changes.weight === null
+          ? null
+          : Number(changes.weight);
+    }
+
+    if ('reps' in changes) {
+      set.reps =
+        changes.reps === '' ||
+        changes.reps === null
+          ? null
+          : Number(changes.reps);
+    }
+
+    if ('completed' in changes) {
+      set.completed = Boolean(
+        changes.completed
+      );
+
+      set.completedAt = set.completed
+        ? new Date().toISOString()
+        : null;
+    }
+
+    if (set.completed) {
+      validateSet(exercise, set);
+    }
+
+    activeSession = await saveSession(next);
+
+    return getCurrentWorkout();
+  });
+}
+
+export function getWorkoutProgress(
+  session = activeSession
+) {
+  if (!session) {
+    return {
+      completed: 0,
+      total: 0,
+      percentage: 0,
+    };
+  }
+
+  const sets = session.exercises.flatMap(
+    exercise => exercise.logs
+  );
+
+  const completed = sets.filter(
+    set => set.completed
+  ).length;
+
+  return {
+    completed,
+    total: sets.length,
+    percentage: sets.length
+      ? Math.round(
+          completed / sets.length * 100
+        )
+      : 0,
+  };
+}
+
+export function finishWorkout() {
+  return enqueue(async () => {
+    if (!activeSession) {
+      throw new Error('No active workout.');
+    }
+
+    const progress = getWorkoutProgress();
+
+    if (progress.completed === 0) {
+      throw new Error(
+        'Complete at least one set before finishing.'
+      );
+    }
+
+    const completedSession = {
+      ...structuredClone(activeSession),
+      status: 'completed',
+      completedAt: new Date().toISOString(),
+    };
+
+    const saved = await saveSession(
+      completedSession
+    );
+
+    activeSession = null;
+
+    return saved;
+  });
+}
+
+export function discardWorkout() {
+  return enqueue(async () => {
+    if (!activeSession) return;
+
+    await deleteSession(activeSession.id);
+
+    activeSession = null;
+  });
+}
