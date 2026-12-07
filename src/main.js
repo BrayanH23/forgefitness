@@ -1293,7 +1293,7 @@ function renderProfile() {
 
       <p class="muted"
         style="font-size:12px;text-align:center">
-        FORGE v0.3.0
+        FORGE v0.4.0
       </p>
     </section>
 
