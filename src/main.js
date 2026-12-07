@@ -942,3 +942,4 @@ async function initialize() {
 }
 
 initialize();
+import './enhancements.js';
