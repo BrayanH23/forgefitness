@@ -1,6 +1,11 @@
 import { program } from './program.js';
 
 import {
+  startRestTimer,
+  stopRestTimer,
+} from './restTimer.js';
+
+import {
   saveSession,
   getActiveSession,
   getCompletedSessions,
@@ -179,6 +184,8 @@ export function updateSet(
       throw new Error('Set not found.');
     }
 
+    const wasCompleted = set.completed;
+
     if ('weight' in changes) {
       set.weight =
         changes.weight === '' ||
@@ -205,23 +212,55 @@ export function updateSet(
         : null;
     }
 
-if (set.completed) {
-  validateSet(exercise, set);
+    if (set.completed) {
+      validateSet(exercise, set);
 
-  if (
-    setIndex === 0 &&
-    changes.completed === true &&
-    exercise.weightMode !== 'bodyweight'
-  ) {
-    for (const remaining of exercise.logs.slice(1)) {
-      if (!remaining.completed && remaining.weight === null) {
-        remaining.weight = set.weight;
+      if (
+        setIndex === 0 &&
+        changes.completed === true &&
+        exercise.weightMode !== 'bodyweight'
+      ) {
+        for (
+          const remaining of exercise.logs.slice(1)
+        ) {
+          if (
+            !remaining.completed &&
+            remaining.weight === null
+          ) {
+            remaining.weight = set.weight;
+          }
+        }
       }
     }
-  }
-}
 
     activeSession = await saveSession(next);
+
+    // Automatically start the rest timer
+    // after successfully completing a new set.
+
+    if (!wasCompleted && set.completed) {
+      const progress = getWorkoutProgress();
+
+      try {
+        if (progress.completed < progress.total) {
+          startRestTimer(120);
+        } else {
+          stopRestTimer();
+        }
+      } catch (error) {
+        console.warn('Rest timer error:', error);
+      }
+    }
+
+    // Cancel the timer if a set is unchecked.
+
+    if (wasCompleted && !set.completed) {
+      try {
+        stopRestTimer();
+      } catch (error) {
+        console.warn('Rest timer error:', error);
+      }
+    }
 
     return getCurrentWorkout();
   });
@@ -283,6 +322,12 @@ export function finishWorkout() {
 
     activeSession = null;
 
+    try {
+      stopRestTimer();
+    } catch (error) {
+      console.warn('Rest timer error:', error);
+    }
+
     return saved;
   });
 }
@@ -294,5 +339,11 @@ export function discardWorkout() {
     await deleteSession(activeSession.id);
 
     activeSession = null;
+
+    try {
+      stopRestTimer();
+    } catch (error) {
+      console.warn('Rest timer error:', error);
+    }
   });
 }
