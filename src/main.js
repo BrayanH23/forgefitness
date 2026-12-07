@@ -22,6 +22,54 @@ let history = [];
 let currentPage = 'home';
 let busy = false;
 
+function formatDuration(startedAt, completedAt = null) {
+  const start = new Date(startedAt).getTime();
+
+  const end = completedAt
+    ? new Date(completedAt).getTime()
+    : Date.now();
+
+  if (!startedAt || !Number.isFinite(start) ||
+      !Number.isFinite(end)) {
+    return '—';
+  }
+
+  const seconds = Math.max(
+    0,
+    Math.floor((end - start) / 1000)
+  );
+
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const secs = seconds % 60;
+
+  const pad = value =>
+    String(value).padStart(2, '0');
+
+  return hours > 0
+    ? `${hours}:${pad(minutes)}:${pad(secs)}`
+    : `${pad(minutes)}:${pad(secs)}`;
+}
+
+function updateWorkoutDuration() {
+  const display = document.querySelector(
+    '#workout-duration'
+  );
+
+  if (!display) return;
+
+  const session = getCurrentWorkout();
+
+  if (!session) return;
+
+  display.textContent = formatDuration(
+    session.startedAt
+  );
+}
+
+setInterval(updateWorkoutDuration, 1000);
+
+
 const icons = {
   home: '<path d="m3 10 9-7 9 7v11H3z"/><path d="M9 21v-8h6v8"/>',
   workout: '<path d="m6.5 17.5 11-11M4 14l6 6M14 4l6 6M2 16l6 6M16 2l6 6"/>',
@@ -620,9 +668,42 @@ function renderActiveWorkout(session) {
           ${progress.total} sets completed
         </p>
 
-        <p class="accent" style="font-size:12px">
-          Saved on this device
-        </p>
+        <div class="row between" style="
+  border-top:1px solid var(--border);
+  padding-top:14px;
+">
+  <div>
+    <p class="eyebrow muted">
+      Workout duration
+    </p>
+
+    <div id="workout-duration"
+      class="accent"
+      style="
+        font-size:28px;
+        font-weight:700;
+        margin-top:5px;
+        font-variant-numeric:tabular-nums;
+      ">
+      ${formatDuration(session.startedAt)}
+    </div>
+  </div>
+
+  <svg viewBox="0 0 24 24"
+    width="28"
+    height="28"
+    fill="none"
+    stroke="var(--accent)"
+    stroke-width="1.5"
+    stroke-linecap="round">
+    <circle cx="12" cy="12" r="9"/>
+    <path d="M12 7v5l3 2"/>
+  </svg>
+</div>
+
+<p class="accent" style="font-size:12px">
+  Saved on this device
+</p>
       </div>
     </section>
 
@@ -674,7 +755,13 @@ function historyCard(session) {
 
       <div class="row between"
         style="font-size:13px">
-        <span>${stats.sets} sets</span>
+        <span>
+  ${stats.sets} sets ·
+  ${formatDuration(
+    session.startedAt,
+    session.completedAt
+  )}
+</span>
         <span>${stats.volume.toLocaleString()} lb</span>
       </div>
     </div>
@@ -883,13 +970,30 @@ app.addEventListener('click', async event => {
         return;
       }
 
-      await finishWorkout();
-      history = await getCompletedSessions();
+      const completedSession = await finishWorkout();
 
-      render('home');
+history = await getCompletedSessions();
 
-      alert('Workout saved. Great work!');
-      return;
+const stats = sessionStats(completedSession);
+
+const duration = formatDuration(
+  completedSession.startedAt,
+  completedSession.completedAt
+);
+
+render('home');
+
+alert(
+  'WORKOUT COMPLETE!\n\n' +
+  completedSession.name + ' Day\n\n' +
+  'Duration: ' + duration + '\n' +
+  'Sets completed: ' + stats.sets + '\n' +
+  'Total volume: ' +
+  stats.volume.toLocaleString() + ' lb\n\n' +
+  'Great work. Stay consistent.'
+);
+
+return;
     }
 
     if (button.dataset.action === 'discard') {
