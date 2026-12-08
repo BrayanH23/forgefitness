@@ -257,3 +257,41 @@ summary { min-height:44px; align-content:center; cursor:pointer; }
 select:focus-visible, textarea:focus-visible, summary:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .card { min-width:0; overflow-wrap:anywhere; }
 input[type=file] { max-width:100%; }
+
+/* STRYVEX 1.0 — restrained, native-inspired visual system. */
+:root { --surface:#151517; --surface-raised:#222225; --border:#303034; --muted:#a1a1a8; }
+#app { padding-inline:18px; }
+.header { margin-bottom:24px; }
+.brand { font-size:27px; letter-spacing:-1.25px; }
+.header .eyebrow { font-size:10px; letter-spacing:1.5px; }
+h1 { font-size:clamp(30px,8vw,36px); line-height:1.12; letter-spacing:-1.2px; overflow-wrap:anywhere; }
+h2 { line-height:1.24; }
+h3 { line-height:1.35; }
+.date-heading { font-size:14px; font-weight:500; }
+.section { margin-top:24px; }
+.section-title { font-size:21px; margin-bottom:12px; }
+.card { border-radius:22px; padding:18px; }
+.stack { gap:12px; }
+.stats-grid { gap:10px; }
+.stats-grid .card { padding:16px; }
+.stat-value { font-size:clamp(23px,6.5vw,30px); line-height:1.2; }
+.stat-label { font-size:12px; line-height:1.4; }
+.workout-hero { border-color:#48523b; padding:22px 18px; }
+.workout-hero h1 { font-size:34px; }
+.primary-button { border-radius:15px; min-height:54px; font-size:16px; }
+.secondary-button { border-radius:13px; font-size:15px; }
+button { transition:opacity 120ms ease,transform 120ms ease; }
+button:active:not(:disabled) { transform:scale(.98); opacity:.85; }
+.bottom-nav { background:rgba(10,10,11,.96); padding-top:8px; padding-bottom:calc(8px + env(safe-area-inset-bottom)); }
+@supports (backdrop-filter:blur(16px)) { .bottom-nav { background:rgba(10,10,11,.88); backdrop-filter:blur(16px); } }
+.nav-item { min-height:52px; font-weight:500; gap:4px; }
+.nav-item.active { font-weight:700; }
+.nav-item.active svg { filter:drop-shadow(0 0 5px rgba(200,250,117,.15)); }
+details.card > summary { font-weight:600; line-height:1.4; }
+details.card:not([open]) > summary { margin-block:-5px; }
+.exercise-card { gap:12px; }
+.set-row { border-radius:12px; padding-block:2px; }
+.set-row.set-complete input { border-color:#465238; color:var(--accent); opacity:1; -webkit-text-fill-color:var(--accent); }
+input[type=number] { font-variant-numeric:tabular-nums; }
+#review-copy-status:empty { display:none; }
+@media (prefers-reduced-motion:reduce) { *,*::before,*::after { transition:none!important; animation:none!important; scroll-behavior:auto!important; } }
