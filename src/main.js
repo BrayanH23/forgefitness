@@ -150,11 +150,11 @@ function navigation(active) {
   ];
 
   return `
-    <nav class="bottom-nav">
+    <nav class="bottom-nav" aria-label="Main navigation">
       ${items.map(([id, label]) => `
         <button
           class="nav-item ${active === id ? 'active' : ''}"
-          data-page="${id}">
+          data-page="${id}" ${active === id ? 'aria-current="page"' : ''}>
           ${icon(id)}
           <span>${label}</span>
         </button>
@@ -264,7 +264,7 @@ function statCard(label, value) {
 
 function progressBar(percentage) {
   return `
-    <div style="
+    <div role="progressbar" aria-label="Completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percentage}" style="
       height:7px;
       background:var(--surface-raised);
       border-radius:20px;
@@ -335,7 +335,7 @@ function renderDashboard() {
   app.innerHTML = `
     ${header()}
 
-    <p class="muted" style="font-size:14px">
+    <p class="date-heading muted">
       ${formatDate(date)}
     </p>
 
@@ -350,7 +350,7 @@ function renderDashboard() {
         ${active ? 'Active workout' : "Today's workout"}
       </h2>
 
-      <div class="card stack">
+      <div class="card stack workout-hero">
         <p class="eyebrow accent">
           ${active
             ? 'In progress'
@@ -624,7 +624,7 @@ function renderRecommendation(exercise, workoutId) {
           font-weight:700;
           letter-spacing:1.3px;
         ">
-          STRYVEX INTELLIGENCE
+          TRAINING GUIDANCE
         </span>
       </div>
 
@@ -766,7 +766,7 @@ function renderExercise(exercise, workoutId) {
   const previous = exercise.previous?.sets || [];
 
   return `
-    <div class="card stack"
+    <div class="card stack exercise-card"
       style="padding:16px">
 
       <div class="row between">
@@ -831,7 +831,7 @@ function renderExercise(exercise, workoutId) {
       </div>
 
       ${exercise.logs.map((set, index) => `
-        <div style="
+        <div class="set-row ${set.completed?'set-complete':''}" style="
           display:grid;
           grid-template-columns:26px 1fr 1fr 44px;
           gap:8px;
@@ -859,7 +859,7 @@ function renderExercise(exercise, workoutId) {
                 step="any"
                 placeholder="—"
                 aria-label="${safeNote(exercise.name)} set ${index + 1} weight"
-                data-exercise="${exercise.id}"
+                data-exercise="${safeNote(exercise.id)}"
                 data-index="${index}"
                 data-field="weight"
                 value="${set.weight ?? ''}"
@@ -873,7 +873,7 @@ function renderExercise(exercise, workoutId) {
             min="1"
             step="1"
             aria-label="${safeNote(exercise.name)} set ${index + 1} ${exercise.unit}"
-            data-exercise="${exercise.id}"
+            data-exercise="${safeNote(exercise.id)}"
             data-index="${index}"
             data-field="reps"
             value="${set.reps ?? ''}"
@@ -885,7 +885,7 @@ function renderExercise(exercise, workoutId) {
               ? 'Uncheck'
               : 'Complete'} set ${index + 1}"
             aria-pressed="${set.completed}"
-            data-check="${exercise.id}"
+            data-check="${safeNote(exercise.id)}"
             data-index="${index}"
             style="
               width:44px;
