@@ -1,4 +1,4 @@
-import { program } from './program.js';
+import { program, exercises } from './program.js';
 
 import {
   startRestTimer,
@@ -345,5 +345,49 @@ export function discardWorkout() {
     } catch (error) {
       console.warn('Rest timer error:', error);
     }
+  });
+}
+
+ // Session-only customization. All changes use the existing serialized save queue.
+export function customizeWorkout(exerciseId, action, value) {
+  return enqueue(async () => {
+    if (!activeSession) throw new Error('No active workout.');
+    const next = structuredClone(activeSession);
+    if (action === 'workout-note') {
+      next.notes = String(value ?? '').slice(0,2000);
+    } else {
+      const index = next.exercises.findIndex(e => e.id === exerciseId);
+      if (index < 0) throw new Error('Exercise not found.');
+      const e = next.exercises[index];
+      if (action === 'exercise-note') {
+        e.notes = String(value ?? '').slice(0,1000);
+      } else if (action === 'add-set') {
+        if (e.logs.length >= 12) throw new Error('Maximum 12 sets per exercise.');
+        const last = e.logs[e.logs.length-1];
+        e.logs.push({number:e.logs.length+1,weight:e.weightMode==='bodyweight'?0:last?.weight??null,reps:e.minReps,completed:false,completedAt:null});
+        e.sets=e.logs.length;
+      } else if (action === 'remove-set') {
+        if(e.logs.length<=1) throw new Error('Keep at least one set.');
+        let i=e.logs.length-1; while(i>=0 && e.logs[i].completed) i--;
+        if(i<0) throw new Error('Completed sets cannot be removed.');
+        e.logs.splice(i,1);
+        e.logs.forEach((s,j)=>s.number=j+1);
+        e.sets=e.logs.length;
+      } else if (action === 'targets') {
+        const min=Number(value?.min),max=Number(value?.max);
+        if(!Number.isInteger(min)||!Number.isInteger(max)||min<1||max<min||max>(e.unit==='seconds'?600:100)) throw new Error('Invalid target range.');
+        e.minReps=min;e.maxReps=max;
+      } else if (action === 'substitute') {
+        if(e.logs.some(s=>s.completed)) throw new Error('Cannot replace an exercise with completed sets.');
+        const replacement=Object.values(exercises).find(x=>x.id===value && x.muscle===e.muscle);
+        if(!replacement||next.exercises.some(x=>x.id===replacement.id)) throw new Error('Choose an available exercise for the same muscle group.');
+        const previous=await getPreviousPerformance(replacement.id);
+        next.exercises[index]={...replacement,previous,logs:Array.from({length:replacement.sets},(_,j)=>({number:j+1,weight:replacement.weightMode==='bodyweight'?0:previous?.sets[j]?.weight??null,reps:previous?.sets[j]?.reps??replacement.minReps,completed:false,completedAt:null}))};
+      } else {
+        throw new Error('Unknown customization.');
+      }
+    }
+    activeSession=await saveSession(next);
+    return getCurrentWorkout();
   });
 }

@@ -1,6 +1,6 @@
 import { analyzePerformance } from './performance.js';
 
-import { program } from './program.js';
+import { program, exercises } from './program.js';
 
 import {
   getRecommendation,
@@ -20,6 +20,7 @@ import {
 } from './backup.js';
 
 import {
+  customizeWorkout,
   loadWorkout,
   getCurrentWorkout,
   startWorkout,
@@ -672,6 +673,24 @@ function renderRecommendation(exercise, workoutId) {
   `;
 }
 
+function safeNote(value) {
+  return String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function customizationControls(exercise) {
+  const session=getCurrentWorkout();
+  const options=Object.values(exercises).filter(e=>e.muscle===exercise.muscle&&!session.exercises.some(x=>x.id===e.id));
+  const id=safeNote(exercise.id);
+  return `<details><summary style="padding:12px 0;color:var(--accent)">Customize exercise</summary>
+  <div class="stack">
+  <button class="secondary-button" data-custom="add-set" data-exercise="${id}">+ Add set</button>
+  <button class="secondary-button" data-custom="remove-set" data-exercise="${id}">− Remove unfinished set</button>
+  <button class="secondary-button" data-custom="targets" data-exercise="${id}">Change target range</button>
+  ${!exercise.logs.some(s=>s.completed)&&options.length ? `<label>Substitute<select data-substitute="${id}" style="width:100%;padding:12px;background:var(--surface-raised);color:inherit"><option value="">Choose alternative</option>${options.map(e=>`<option value="${safeNote(e.id)}">${safeNote(e.name)}</option>`).join('')}</select></label><button class="secondary-button" data-custom="substitute" data-exercise="${id}">Apply substitution</button>`:''}
+  <button class="secondary-button" data-custom="exercise-note" data-exercise="${id}">Edit exercise note</button>
+  ${exercise.notes?`<p style="white-space:pre-wrap;overflow-wrap:anywhere">${safeNote(exercise.notes)}</p>`:''}
+  </div></details>`;
+}
+
 function renderExercise(exercise, workoutId) {
   const completed = exercise.logs.filter(
     set => set.completed
@@ -734,6 +753,7 @@ function renderExercise(exercise, workoutId) {
       </div>
 
             ${renderRecommendation(exercise, workoutId)}
+      ${customizationControls(exercise)}
 
       <div style="
         display:grid;
@@ -904,6 +924,8 @@ function renderActiveWorkout(session) {
     </section>
 
     <section class="section stack">
+      <button class="secondary-button" data-custom="workout-note">Edit workout note</button>
+      ${session.notes ? `<p style="white-space:pre-wrap;overflow-wrap:anywhere">${safeNote(session.notes)}</p>` : ""}
       <button class="primary-button"
         data-action="finish">
         Finish workout
@@ -1019,6 +1041,7 @@ function renderHistoryDetail(session) {
     </section>
 
     <section class="section stack">
+      ${session.notes ? `<div class="card" style="white-space:pre-wrap;overflow-wrap:anywhere">${safeNote(session.notes)}</div>` : ""}
       <h2 class="section-title">
         Exercise breakdown
       </h2>
@@ -1052,6 +1075,7 @@ function renderHistoryDetail(session) {
               style="font-size:12px">
               ${weightLabel(exercise)}
             </p>
+            ${exercise.notes ? `<p style="white-space:pre-wrap;overflow-wrap:anywhere">${safeNote(exercise.notes)}</p>` : ""}
 
             <div style="
               display:grid;
@@ -1308,7 +1332,7 @@ function renderProfile() {
 
       <p class="muted"
         style="font-size:12px;text-align:center">
-        FORGE v0.5.0
+        FORGE v0.5.1
       </p>
     </section>
 
@@ -1383,6 +1407,28 @@ app.addEventListener('click', async event => {
 
   try {
     await pendingEdits;
+if (button.dataset.custom) {
+  const action=button.dataset.custom,id=button.dataset.exercise;
+  const session=getCurrentWorkout(),e=session.exercises.find(x=>x.id===id);
+  let value;
+  if(action==='workout-note'||action==='exercise-note'){
+    value=prompt('Edit note',action==='workout-note'?session.notes||'':e.notes||'');
+    if(value===null)return;
+  } else if(action==='targets'){
+    const min=prompt('Minimum '+e.unit,e.minReps);if(min===null)return;
+    const max=prompt('Maximum '+e.unit,e.maxReps);if(max===null)return;
+    value={min,max};
+  } else if(action==='substitute'){
+    value=button.closest('details').querySelector('select').value;
+    if(!value)return;
+    if(!confirm('Replace this exercise? Unfinished entries will be discarded.'))return;
+  } else if(action==='remove-set'){
+    if(!confirm('Remove the last unfinished set?'))return;
+  }
+  await customizeWorkout(id,action,value);
+  render('workout',false);
+  return;
+}
 if (button.dataset.action === 'export-backup') {
   const result = await downloadBackup();
 
