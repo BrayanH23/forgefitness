@@ -1,4 +1,4 @@
-import { buildCoach } from './coach.js';
+import { buildCoach, coachHighlights } from './coach.js';
 import { MEASUREMENTS, ANGLES, MAX_PHOTOS, validatePhysique, validatePhoto, physiqueHistory, photoHistory, physiqueStats, compressPhoto } from './physique.js';
 import { validateCardio, cardioHistory, cardioWeek, elapsedMinutes, CARDIO_GOAL } from './cardio.js';
 import { dayKey, groups, validateRecovery, recoveryHistory, guidance } from './recovery.js';
@@ -315,7 +315,7 @@ function renderCardio(){
 setInterval(()=>{const el=document.querySelector('#cardio-clock');if(el&&cardioTimer)el.textContent=elapsedMinutes(cardioTimer)+' min';},1000);
 function coachCard(weekly=false){
  const advice=buildCoach({history,recovery,cardio,physique,workout:getToday().workout});
- return `<section class="section"><details class="card"><summary style="color:var(--accent)">STRYVEX Coach · ${weekly?'Weekly review':safeNote(advice.title)}</summary><div class="stack" style="margin-top:14px">${weekly?`<h3>This week</h3><p>Strength: ${advice.weekly.strength}/5 workouts</p><p>Cardio: ${advice.weekly.cardio}/3 sessions · ${Number(advice.weekly.minutes.toFixed(1))} min</p><p>Recovery: ${advice.weekly.recovery} check-ins</p><p>${safeNote(advice.weekly.weight)}</p>`:`<p>${safeNote(advice.daily)}</p>${advice.priorities.map(p=>'<p class="muted">'+safeNote(p)+'</p>').join('')}${advice.exercises.length?`<details><summary>Exercise guidance</summary><div class="stack">${advice.exercises.map(e=>`<div><h3>${safeNote(e.name)}</h3><p class="muted">${safeNote(e.note)}</p><p>${safeNote(e.advice)}</p></div>`).join('')}</div></details>`:''}`}<p class="muted" style="font-size:12px">Local rule-based guidance. Adjust to how you feel; not a medical assessment. Your workouts are never changed automatically.</p></div></details></section>`;
+ return `<section class="section"><details class="card"><summary style="color:var(--accent)">STRYVEX Coach · ${weekly?'Weekly review':safeNote(advice.title)}</summary><div class="stack" style="margin-top:14px">${weekly?`<p>Strength: ${advice.weekly.strength}/5 · Cardio: ${advice.weekly.cardio}/3</p><p>Recovery: ${advice.weekly.recovery} check-ins</p><p>${safeNote(advice.weekly.weight)}</p>`:coachHighlights(advice).map(p=>'<p>'+safeNote(p)+'</p>').join('')}<p class="muted" style="font-size:12px">Advisory only · No automatic changes</p></div></details></section>`;
 }
 function renderDashboard() {
   const { date, dayIndex, workout } = getToday();
@@ -1394,7 +1394,7 @@ function renderProfile() {
 
       <p class="muted"
         style="font-size:12px;text-align:center">
-        STRYVEX v0.8.0
+        STRYVEX v0.8.1
       </p>
     </section>
 
