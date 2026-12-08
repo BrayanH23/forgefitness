@@ -1,3 +1,4 @@
+import { analyzePerformance } from './performance.js';
 
 import { program } from './program.js';
 
@@ -1151,38 +1152,52 @@ function renderHistoryDetail(session) {
 
 function renderProgress() {
   const stats = getStats(history);
-
+  const data = analyzePerformance(history);
+  const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const number = value => Number(value).toLocaleString('en-CA', {maximumFractionDigits:1});
+  const current = data.weeks.current;
+  const previous = data.weeks.previous;
+  const comparison = previous.volume > 0
+    ? ((current.volume / previous.volume - 1)*100).toFixed(1) + '% vs same period last week'
+    : 'No comparable prior volume yet';
+  const exerciseCards = data.exercises.map(e => {
+    const points = e.points.filter(p => !e.weighted || p.weight !== null);
+    const values = points.map(p => e.weighted ? p.weight : p.reps);
+    const min = Math.min(...values), max = Math.max(...values);
+    const coords = values.map((v,i) => [12 + i*296/Math.max(1,values.length-1), 90 - (max===min ? 40 : (v-min)/(max-min)*76)]);
+    const chart = values.length > 1 ? '<svg viewBox="0 0 320 104" role="img" aria-label="Performance trend" style="width:100%;height:auto"><polyline fill="none" stroke="#c6fa79" stroke-width="2.5" points="'+coords.map(p=>p.join(',')).join(' ')+'"/>'+coords.map(p=>'<circle fill="#c6fa79" r="3" cx="'+p[0]+'" cy="'+p[1]+'"/>').join('')+'</svg>' : '<p class="muted">Baseline recorded. Complete another session to see a trend.</p>';
+    const unit = e.unit === 'seconds' ? 'sec' : 'reps';
+    const weightLabel = e.weightMode === 'per-dumbbell' ? 'lb each' : e.weightMode === 'per-side' ? 'lb per side' : 'lb';
+    return '<details class="card"><summary style="cursor:pointer;padding:6px 0;font-weight:600">'+escape(e.name)+' · '+points.length+' sessions</summary><div class="stack" style="margin-top:14px"><p class="muted">'+(e.weighted && e.bestWeight!==null ? 'Best weight: '+number(e.bestWeight)+' '+weightLabel+' · ' : '')+'Best '+unit+': '+number(e.bestReps)+'</p>'+chart+'<p class="muted">'+(e.weighted?'Chart: heaviest completed set ('+weightLabel+')':'Chart: best '+unit)+' per session</p>'+points.slice(-10).reverse().map(p=>'<div style="border-top:1px solid var(--border);padding-top:8px">'+escape(formatDate(p.date))+' · '+(p.weight===null?'':number(p.weight)+' '+weightLabel+' × ')+number(p.reps)+' '+unit+'</div>').join('')+'</div></details>';
+  }).join('');
   app.innerHTML = `
     ${header()}
-
     <h1>Your progress</h1>
-
-    <section class="section">
+    <section class="section stack">
       <div class="stats-grid">
         ${statCard('Total workouts', history.length)}
         ${statCard('Total sets', stats.sets)}
+        ${statCard('Weekly sets', current.sets)}
+        ${statCard('Weekly volume (lb)', number(current.volume))}
+      </div>
+      <p class="muted">${comparison}</p>
+      <p class="muted" style="font-size:12px">Volume counts external load × reps, including both dumbbells or sides where applicable. Bodyweight and timed sets are excluded from volume.</p>
+    </section>
+    <section class="section stack">
+      <h2 class="section-title">Muscle volume · this week</h2>
+      <div class="card stack">
+        ${data.muscles.length ? data.muscles.map(([name,count])=>'<div><p>'+escape(name)+' · '+count+' sets</p><div style="height:8px;background:var(--border);border-radius:8px;margin-top:6px"><div style="height:8px;background:#c6fa79;border-radius:8px;width:'+100*count/Math.max(...data.muscles.map(m=>m[1]))+'%"></div></div></div>').join('') : '<p class="muted">No completed sets this week.</p>'}
+        <p class="muted" style="font-size:12px">Sets grouped by the recorded primary muscle label.</p>
       </div>
     </section>
-
+    <section class="section stack">
+      <h2 class="section-title">Exercise performance</h2>
+      ${exerciseCards || '<div class="card muted">Complete a workout to establish your baseline.</div>'}
+    </section>
     <section class="section">
-      <h2 class="section-title">
-        Workout history
-      </h2>
-
-      <div class="stack">
-        ${history.length
-          ? history.map(historyCard).join('')
-          : `
-            <div class="card">
-              <p class="muted">
-                Complete your first workout to
-                begin tracking your progress.
-              </p>
-            </div>
-          `}
-      </div>
+      <h2 class="section-title">Workout history</h2>
+      <div class="stack">${history.length ? history.map(historyCard).join('') : '<div class="card muted">No completed workouts yet.</div>'}</div>
     </section>
-
     ${navigation('progress')}
   `;
 }
@@ -1293,7 +1308,7 @@ function renderProfile() {
 
       <p class="muted"
         style="font-size:12px;text-align:center">
-        FORGE v0.4.0
+        FORGE v0.5.0
       </p>
     </section>
 
