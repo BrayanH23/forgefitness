@@ -1,4 +1,4 @@
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 
 const CACHE_PREFIX = 'forge-app-';
 
@@ -19,6 +19,7 @@ const APP_FILES = [
   './src/restTimer.js',
   './src/backup.js',
   './src/progression.js',
+  './src/performance.js',
 
   './icons/icon-192.png',
   './icons/icon-512.png',
