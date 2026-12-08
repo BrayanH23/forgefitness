@@ -165,19 +165,13 @@ export async function getAllSessions() {
 }
 
 export async function getActiveSession() {
-  const sessions = await getAllSessions();
-
-  return sessions.find(
-    session => session.status === 'active'
-  ) || null;
+  const sessions = await read('sessions',store=>store.index('status').getAll('active'));
+  return sessions.sort((a,b)=>Date.parse(b.startedAt)-Date.parse(a.startedAt))[0]||null;
 }
 
 export async function getCompletedSessions() {
-  const sessions = await getAllSessions();
-
-  return sessions.filter(
-    session => session.status === 'completed'
-  );
+  const sessions = await read('sessions',store=>store.index('status').getAll('completed'));
+  return sessions.sort((a,b)=>Date.parse(b.startedAt)-Date.parse(a.startedAt));
 }
 
 export async function deleteSession(id) {

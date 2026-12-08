@@ -38,9 +38,9 @@ export function getCurrentWorkout() {
 }
 
 export async function getPreviousPerformance(
-  exerciseId
+  exerciseId, sessions = null
 ) {
-  const sessions = await getCompletedSessions();
+  sessions = sessions ?? await getCompletedSessions();
 
   for (const session of sessions) {
     const exercise = session.exercises.find(
@@ -81,11 +81,12 @@ export function startWorkout(workoutId) {
       throw new Error('Workout not found.');
     }
 
+    const history = await getCompletedSessions();
     const exercises = await Promise.all(
       template.exercises.map(async exercise => {
         const previous =
           await getPreviousPerformance(
-            exercise.id
+            exercise.id, history
           );
 
         return {

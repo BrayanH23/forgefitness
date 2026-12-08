@@ -47,6 +47,7 @@ let recovery = [];
 let cardio=[];
 let physique=[],photos=[],physiqueDate=null;
 async function refreshPhysique(){const settings=await getAllSettings();physique=physiqueHistory(settings);photos=photoHistory(settings);}
+async function refreshHealthRecords(){const settings=await getAllSettings();recovery=recoveryHistory(settings);cardio=cardioHistory(settings);physique=physiqueHistory(settings);photos=photoHistory(settings);}
 let cardioEdit=null;
 let cardioTimer=null;
 let currentPage = 'home';
@@ -149,11 +150,11 @@ function navigation(active) {
   ];
 
   return `
-    <nav class="bottom-nav">
+    <nav class="bottom-nav" aria-label="Main navigation">
       ${items.map(([id, label]) => `
         <button
           class="nav-item ${active === id ? 'active' : ''}"
-          data-page="${id}">
+          data-page="${id}" ${active === id ? 'aria-current="page"' : ''}>
           ${icon(id)}
           <span>${label}</span>
         </button>
@@ -263,7 +264,7 @@ function statCard(label, value) {
 
 function progressBar(percentage) {
   return `
-    <div style="
+    <div role="progressbar" aria-label="Completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percentage}" style="
       height:7px;
       background:var(--surface-raised);
       border-radius:20px;
@@ -334,7 +335,7 @@ function renderDashboard() {
   app.innerHTML = `
     ${header()}
 
-    <p class="muted" style="font-size:14px">
+    <p class="date-heading muted">
       ${formatDate(date)}
     </p>
 
@@ -349,7 +350,7 @@ function renderDashboard() {
         ${active ? 'Active workout' : "Today's workout"}
       </h2>
 
-      <div class="card stack">
+      <div class="card stack workout-hero">
         <p class="eyebrow accent">
           ${active
             ? 'In progress'
@@ -623,7 +624,7 @@ function renderRecommendation(exercise, workoutId) {
           font-weight:700;
           letter-spacing:1.3px;
         ">
-          STRYVEX INTELLIGENCE
+          TRAINING GUIDANCE
         </span>
       </div>
 
@@ -765,7 +766,7 @@ function renderExercise(exercise, workoutId) {
   const previous = exercise.previous?.sets || [];
 
   return `
-    <div class="card stack"
+    <div class="card stack exercise-card"
       style="padding:16px">
 
       <div class="row between">
@@ -780,7 +781,7 @@ function renderExercise(exercise, workoutId) {
       </div>
 
       <h2 style="font-size:19px">
-        ${exercise.name}
+        ${safeNote(exercise.name)}
       </h2>
 
       <p class="muted" style="font-size:13px">
@@ -830,7 +831,7 @@ function renderExercise(exercise, workoutId) {
       </div>
 
       ${exercise.logs.map((set, index) => `
-        <div style="
+        <div class="set-row ${set.completed?'set-complete':''}" style="
           display:grid;
           grid-template-columns:26px 1fr 1fr 44px;
           gap:8px;
@@ -857,8 +858,8 @@ function renderExercise(exercise, workoutId) {
                 max="52.5"
                 step="any"
                 placeholder="—"
-                aria-label="${exercise.name} set ${index + 1} weight"
-                data-exercise="${exercise.id}"
+                aria-label="${safeNote(exercise.name)} set ${index + 1} weight"
+                data-exercise="${safeNote(exercise.id)}"
                 data-index="${index}"
                 data-field="weight"
                 value="${set.weight ?? ''}"
@@ -871,8 +872,8 @@ function renderExercise(exercise, workoutId) {
             inputmode="numeric"
             min="1"
             step="1"
-            aria-label="${exercise.name} set ${index + 1} ${exercise.unit}"
-            data-exercise="${exercise.id}"
+            aria-label="${safeNote(exercise.name)} set ${index + 1} ${exercise.unit}"
+            data-exercise="${safeNote(exercise.id)}"
             data-index="${index}"
             data-field="reps"
             value="${set.reps ?? ''}"
@@ -884,7 +885,7 @@ function renderExercise(exercise, workoutId) {
               ? 'Uncheck'
               : 'Complete'} set ${index + 1}"
             aria-pressed="${set.completed}"
-            data-check="${exercise.id}"
+            data-check="${safeNote(exercise.id)}"
             data-index="${index}"
             style="
               width:44px;
@@ -917,7 +918,7 @@ function renderActiveWorkout(session) {
     </p>
 
     <h1 style="margin-top:8px">
-      ${session.name} Day
+      ${safeNote(session.name)} Day
     </h1>
 
     <section class="section">
@@ -1016,7 +1017,7 @@ function historyCard(session) {
   return `
     <div class="card stack">
       <div class="row between">
-        <h3>${session.name} Day</h3>
+        <h3>${safeNote(session.name)} Day</h3>
         <span class="accent"
           style="font-size:12px">
           Completed
@@ -1066,7 +1067,7 @@ function renderHistoryDetail(session) {
     </p>
 
     <h1 style="margin-top:8px">
-      ${session.name} Day
+      ${safeNote(session.name)} Day
     </h1>
 
     <p class="muted" style="margin-top:8px">
@@ -1128,7 +1129,7 @@ function renderHistoryDetail(session) {
             </div>
 
             <h2 style="font-size:19px">
-              ${exercise.name}
+              ${safeNote(exercise.name)}
             </h2>
 
             <p class="muted"
@@ -1395,7 +1396,7 @@ function renderProfile() {
 
       <p class="muted"
         style="font-size:12px;text-align:center">
-        STRYVEX v0.9.1
+        STRYVEX v1.0.0
       </p>
     </section>
 
@@ -1516,16 +1517,16 @@ app.addEventListener('click', async event => {
     if(button.dataset.action==='save-cardio'){
       const read=k=>app.querySelector('[data-cardio="'+k+'"]').value,num=k=>read(k)===''?null:Number(read(k));
       let value;try{value=validateCardio({type:read('type'),date:read('date'),minutes:cardioTimer?Math.max(0.1,elapsedMinutes(cardioTimer)):num('minutes'),distance:num('distance'),speed:num('speed'),incline:num('incline'),resistance:num('resistance'),intensity:read('intensity')});}catch(error){showError(error);return;}
-      await saveSetting('cardio:'+(cardioEdit||crypto.randomUUID()),value);cardioEdit=null;cardioTimer=null;cardio=cardioHistory(await getAllSettings());await refreshPhysique();render('cardio',false);return;
+      await saveSetting('cardio:'+(cardioEdit||crypto.randomUUID()),value);cardioEdit=null;cardioTimer=null;await refreshHealthRecords();render('cardio',false);return;
     }
     if(button.dataset.action==='edit-cardio'){if(cardioTimer&&!confirm('Discard running timer?'))return;cardioTimer=null;cardioEdit=button.dataset.id;render('cardio');return;}
     if(button.dataset.action==='cancel-cardio'){cardioEdit=null;cardioTimer=null;render('cardio');return;}
-    if(button.dataset.action==='delete-cardio'){if(!confirm('Delete this cardio session?'))return;await deleteCardio(button.dataset.id);if(cardioEdit===button.dataset.id){cardioEdit=null;cardioTimer=null;}cardio=cardioHistory(await getAllSettings());await refreshPhysique();render('cardio',false);return;}
+    if(button.dataset.action==='delete-cardio'){if(!confirm('Delete this cardio session?'))return;await deleteCardio(button.dataset.id);if(cardioEdit===button.dataset.id){cardioEdit=null;cardioTimer=null;}await refreshHealthRecords();render('cardio',false);return;}
 
     if(['clear-recovery','delete-recovery','clear-all-recovery'].includes(button.dataset.action)){
       const action=button.dataset.action,all=action==='clear-all-recovery',date=action==='clear-recovery'?dayKey():button.dataset.date;
       if((all||recovery.some(x=>x.date===date))&&!confirm(all?'Delete all recovery check-ins? Workout history will not change.':'Delete this recovery check-in?'))return;
-      await deleteRecovery(all?null:date);recovery=recoveryHistory(await getAllSettings());cardio=cardioHistory(await getAllSettings());await refreshPhysique();
+      await deleteRecovery(all?null:date);await refreshHealthRecords();
       render(action==='clear-recovery'?'home':'progress',false);
       if(action==='clear-recovery')document.querySelector('#recovery-card').open=true;
       else {const details=document.querySelector('#recovery-history');if(details)details.open=true;}
@@ -1535,7 +1536,7 @@ app.addEventListener('click', async event => {
       const card=button.closest('details'),read=k=>card.querySelector('[data-recovery="'+k+'"]').value;
       if(read('sleep')==='')throw new Error('Enter sleep hours.');
       const value=validateRecovery({sleep:Number(read('sleep')),quality:Number(read('quality')),energy:Number(read('energy')),stress:Number(read('stress')),soreness:[...card.querySelectorAll('[data-sore]:checked')].map(x=>x.dataset.sore)});
-      await saveSetting('recovery:'+dayKey(),value);recovery=recoveryHistory(await getAllSettings());cardio=cardioHistory(await getAllSettings());await refreshPhysique();render('home',false);return;
+      await saveSetting('recovery:'+dayKey(),value);await refreshHealthRecords();render('home',false);return;
     }
 
 if (button.dataset.custom) {
@@ -1620,7 +1621,7 @@ if (button.dataset.action === 'restore-backup') {
       if (!approved) return;
 
       const result = await restoreBackup(data);
-      recovery=recoveryHistory(await getAllSettings());cardio=cardioHistory(await getAllSettings());await refreshPhysique();
+      await refreshHealthRecords();
 
       history = await getCompletedSessions();
 
@@ -1797,7 +1798,7 @@ async function initialize() {
 
   try {
     await openDatabase();
-    recovery=recoveryHistory(await getAllSettings());cardio=cardioHistory(await getAllSettings());await refreshPhysique();
+    await refreshHealthRecords();
 await loadWorkout();
 
 lastBackup = await getSetting(
