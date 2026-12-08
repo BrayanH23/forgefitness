@@ -24,6 +24,20 @@ const exercise = (
 });
 
 export const exercises = {
+  floorPress: exercise('floor-press','Dumbbell Floor Press','Chest',3,8,12),
+  pushUp: exercise('push-up','Push-Up','Chest',3,8,20,'bodyweight'),
+  arnoldPress: exercise('arnold-press','Dumbbell Arnold Press','Shoulders',3,8,12),
+  frontRaise: exercise('front-raise','Dumbbell Front Raise','Shoulders',3,10,15),
+  kickback: exercise('triceps-kickback','Dumbbell Triceps Kickback','Triceps',3,12,20),
+  bentRow: exercise('bent-row','Bent-Over Dumbbell Row','Back',3,8,12),
+  rearDeltRow: exercise('rear-delt-row','Chest-Supported Rear Delt Row','Rear Delts',3,10,15),
+  concentrationCurl: exercise('concentration-curl','Concentration Curl','Biceps',3,10,15,'per-side'),
+  reverseLunge: exercise('reverse-lunge','Dumbbell Reverse Lunge','Quads',3,8,12,'per-side'),
+  singleLegRdl: exercise('single-leg-rdl','Single-Leg Dumbbell Romanian Deadlift','Hamstrings',3,8,12,'per-side'),
+  seatedCalf: exercise('seated-calf','Seated Dumbbell Calf Raise','Calves',3,15,25),
+  gluteBridge: exercise('glute-bridge','Dumbbell Glute Bridge','Glutes',3,10,15,'single-dumbbell'),
+  deadBug: exercise('dead-bug','Dead Bug','Core',3,8,12,'bodyweight'),
+
   flatPress: exercise(
     'flat-press',
     'Flat Dumbbell Bench Press',
