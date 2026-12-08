@@ -41,6 +41,20 @@ export function exerciseCoaching(workout,history,cautious=false){
  return workout.exercises.map(e=>{
  const advice=getRecommendation(e,history,workout.id),trend=exerciseTrend(e,history,workout.id);
  const notes={improved:'More total reps or seconds at the same load than last comparable session.',lower:'Fewer total reps or seconds at the same load; review rest and technique.',flat:'Three comparable sessions with unchanged total reps or seconds. Review rest, technique and targets before changing the plan.',steady:'Stable performance across two comparable sessions.', 'changed-load':'Load changed; repetition totals are not directly comparable.',insufficient:'Not enough comparable completed sessions for a trend.'};
- return {name:e.name,trend,note:notes[trend],advice:cautious?'Recovery check-in suggests caution; avoid forcing progression today.':advice.message};
+ return {name:e.name,trend,type:advice.type,weight:advice.weight,note:notes[trend],advice:cautious?'Recovery check-in suggests caution; avoid forcing progression today.':advice.message};
  });
+}
+
+export function coachHighlights(advice){
+ const lines=[];
+ if(advice.title==='Consider a lighter day')lines.push('Recovery is low: consider fewer sets or rest.');
+ const sore=advice.priorities.find(p=>p.startsWith('Reported soreness:'));
+ if(sore)lines.push(sore.split('. Adjust')[0]+'. Avoid painful movements.');
+ if(advice.title!=='Consider a lighter day'){
+ for(const e of advice.exercises.filter(e=>e.type==='reduce'))lines.push(e.name+': consider '+e.weight+' lb.');
+ for(const e of advice.exercises.filter(e=>e.type==='increase'))lines.push(e.name+': try '+e.weight+' lb if form stays controlled.');
+ for(const e of advice.exercises.filter(e=>e.trend==='flat'&&e.type!=='increase'&&e.type!=='reduce'))lines.push(e.name+': review rest and technique.');
+ }
+ if(!lines.length)lines.push(advice.title==='Recovery day'?'Rest or light activity.':'Follow your planned workout if you feel well.');
+ return lines.slice(0,3);
 }
