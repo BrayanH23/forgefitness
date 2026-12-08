@@ -119,7 +119,7 @@ export function validateBackup(data) {
     !Array.isArray(data.settings)
   ) {
     throw new Error(
-      'This is not a compatible FORGE backup.'
+      'This is not a compatible STRYVEX backup.'
     );
   }
 
@@ -166,7 +166,7 @@ export async function downloadBackup() {
     .slice(0, 10);
 
   const filename =
-    `FORGE-backup-${date}.json`;
+    `STRYVEX-backup-${date}.json`;
 
   const url = URL.createObjectURL(blob);
 
