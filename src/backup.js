@@ -1,3 +1,4 @@
+import { validateRecovery } from './recovery.js';
 import {
   openDatabase,
   exportData,
@@ -66,6 +67,8 @@ function validateSession(session) {
           'The backup contains an invalid set.'
         );
       }
+
+      if (set.rir != null && (!Number.isInteger(set.rir) || set.rir < 0 || set.rir > 5 || !set.completed || exercise.unit === 'seconds')) throw new Error('Invalid RIR in backup.');
 
       if (
         set.weight !== null &&
@@ -150,6 +153,10 @@ export function validateBackup(data) {
     }
   }
 
+  for (const setting of data.settings) if (setting.key.startsWith('recovery:')) {
+    if (!/^recovery:\d{4}-\d{2}-\d{2}$/.test(setting.key)) throw new Error('Invalid recovery date.');
+    validateRecovery(setting.value);
+  }
   return data;
 }
 
