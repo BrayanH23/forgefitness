@@ -103,6 +103,7 @@ const icons = {
   home: '<path d="m3 10 9-7 9 7v11H3z"/><path d="M9 21v-8h6v8"/>',
   workout: '<path d="m6.5 17.5 11-11M4 14l6 6M14 4l6 6M2 16l6 6M16 2l6 6"/>',
   progress: '<path d="M3 3v18h18M7 15l4-4 4 2 6-7"/>',
+  physique: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 10a5 5 0 0 1 10 0M12 10l2-3"/>',
   profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
 };
 
@@ -141,6 +142,7 @@ function navigation(active) {
     ['home', 'Home'],
     ['workout', 'Workout'],
     ['progress', 'Progress'],
+    ['physique', 'Physique'],
     ['profile', 'Profile'],
   ];
 
@@ -297,7 +299,7 @@ function renderPhysique(){
  const weights=s.weights.slice(0,60).reverse(),min=Math.min(...weights.map(v=>v.weight)),max=Math.max(...weights.map(v=>v.weight));
  const points=weights.map((v,i)=>[12+i*296/Math.max(1,weights.length-1),90-(max===min?40:(v.weight-min)/(max-min)*76)]);
  const chart=weights.length>1?`<svg viewBox="0 0 320 100" width="100%" role="img" aria-label="Weight trend, oldest to newest"><polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${points.map(p=>p.join(',')).join(' ')}"/></svg><p class="muted">${weights[0].date}: ${weights[0].weight} lb → ${weights.at(-1).date}: ${weights.at(-1).weight} lb</p>`:'<p class="muted">Log two weigh-ins to see a trend.</p>';
- app.innerHTML=`${header()}<button class="secondary-button" data-page="home">← Home</button><h1>Physique</h1><section class="section"><div class="card stack"><p class="eyebrow accent">Weight trend · target 160–165 lb</p><h2>${s.latest===null?'No weigh-ins':s.latest+' lb'}</h2><p>7-day average: ${s.average===null?'—':s.average.toFixed(1)+' lb'} · Overall change: ${s.change===null?'—':s.change.toFixed(1)+' lb'}</p>${chart}</div></section><section class="section"><div class="card stack"><h2>Daily measurements</h2><label>Date<input id="physique-date" type="date" value="${date}" style="width:100%;padding:10px"></label>${field('weight','Bodyweight (lb)')}<details><summary>Optional measurements (inches)</summary><div class="stack">${MEASUREMENTS.map(k=>field(k,k[0].toUpperCase()+k.slice(1))).join('')}</div></details><button class="primary-button" data-action="save-physique">Save measurements</button></div></section><section class="section"><div class="card stack"><h2>Measurement changes</h2>${MEASUREMENTS.map(k=>{const rows=physique.filter(v=>v[k]!==null);return `<p>${k}: ${rows.length?rows[0][k]+' in':'—'} ${rows.length>1?' · Change '+(rows[0][k]-rows.at(-1)[k]).toFixed(1)+' in':''}</p>`}).join('')}</div></section><section class="section stack"><h2>Measurement history</h2>${physique.map(v=>`<div class="card stack"><p>${v.date} · ${v.weight===null?'No weight':v.weight+' lb'}</p><p class="muted">${MEASUREMENTS.filter(k=>v[k]!==null).map(k=>k+' '+v[k]+' in').join(' · ')}</p><button class="secondary-button" data-action="edit-physique" data-date="${v.date}">Edit</button><button class="secondary-button" data-action="delete-physique" data-date="${v.date}">Delete</button></div>`).join('')||'<p class="muted">No measurements yet.</p>'}</section><section class="section"><div class="card stack"><h2>Progress photos</h2><p class="muted">Local only. Photos are included in unencrypted backups. ${photos.length}/${MAX_PHOTOS} photos stored.</p><label>Date<input id="photo-date" type="date" value="${date}" style="width:100%;padding:10px"></label><label>Angle<select id="photo-angle" style="width:100%;padding:10px;background:var(--surface-raised);color:inherit">${ANGLES.map(a=>'<option>'+a+'</option>').join('')}</select></label><input id="photo-file" type="file" accept="image/*"><button class="primary-button" data-action="save-photo">Save photo</button></div></section><section class="section stack">${photos.map(p=>`<details class="card"><summary>${p.date} · ${p.angle}</summary><img loading="lazy" src="${p.image}" alt="${p.angle} progress photo" style="width:100%;max-height:450px;object-fit:contain"><button class="secondary-button" data-action="delete-photo" data-date="${p.date}" data-angle="${p.angle}">Delete photo</button></details>`).join('')}</section>`;
+ app.innerHTML=`${header()}<h1>Physique</h1><section class="section"><div class="card stack"><p class="eyebrow accent">Weight trend · target 160–165 lb</p><h2>${s.latest===null?'No weigh-ins':s.latest+' lb'}</h2><p>7-day average: ${s.average===null?'—':s.average.toFixed(1)+' lb'} · Overall change: ${s.change===null?'—':s.change.toFixed(1)+' lb'}</p>${chart}</div></section><section class="section"><div class="card stack"><h2>Daily measurements</h2><label>Date<input id="physique-date" type="date" value="${date}" style="width:100%;padding:10px"></label>${field('weight','Bodyweight (lb)')}<details><summary>Optional measurements (inches)</summary><div class="stack">${MEASUREMENTS.map(k=>field(k,k[0].toUpperCase()+k.slice(1))).join('')}</div></details><button class="primary-button" data-action="save-physique">Save measurements</button></div></section><section class="section"><div class="card stack"><h2>Measurement changes</h2>${MEASUREMENTS.map(k=>{const rows=physique.filter(v=>v[k]!==null);return `<p>${k}: ${rows.length?rows[0][k]+' in':'—'} ${rows.length>1?' · Change '+(rows[0][k]-rows.at(-1)[k]).toFixed(1)+' in':''}</p>`}).join('')}</div></section><section class="section stack"><h2>Measurement history</h2>${physique.map(v=>`<div class="card stack"><p>${v.date} · ${v.weight===null?'No weight':v.weight+' lb'}</p><p class="muted">${MEASUREMENTS.filter(k=>v[k]!==null).map(k=>k+' '+v[k]+' in').join(' · ')}</p><button class="secondary-button" data-action="edit-physique" data-date="${v.date}">Edit</button><button class="secondary-button" data-action="delete-physique" data-date="${v.date}">Delete</button></div>`).join('')||'<p class="muted">No measurements yet.</p>'}</section><section class="section"><div class="card stack"><h2>Progress photos</h2><p class="muted">Local only. Photos are included in unencrypted backups. ${photos.length}/${MAX_PHOTOS} photos stored.</p><label>Date<input id="photo-date" type="date" value="${date}" style="width:100%;padding:10px"></label><label>Angle<select id="photo-angle" style="width:100%;padding:10px;background:var(--surface-raised);color:inherit">${ANGLES.map(a=>'<option>'+a+'</option>').join('')}</select></label><input id="photo-file" type="file" accept="image/*"><button class="primary-button" data-action="save-photo">Save photo</button></div></section><section class="section stack">${photos.map(p=>`<details class="card"><summary>${p.date} · ${p.angle}</summary><img loading="lazy" src="${p.image}" alt="${p.angle} progress photo" style="width:100%;max-height:450px;object-fit:contain"><button class="secondary-button" data-action="delete-photo" data-date="${p.date}" data-angle="${p.angle}">Delete photo</button></details>`).join('')}</section>${navigation('physique')}`;
 }
 function cardioSummary(){
  const w=cardioWeek(cardio);
@@ -334,8 +336,6 @@ function renderDashboard() {
       Ready to train?
     </h1>
     ${recoveryCard()}
-    ${cardioSummary()}
-    ${physiqueSummary()}
 
     <section class="section">
       <h2 class="section-title">
@@ -397,6 +397,8 @@ function renderDashboard() {
         </button>
       </div>
     </section>
+
+    ${cardioSummary()}
 
     <section class="section">
       <div class="row between section-title">
@@ -1385,7 +1387,7 @@ function renderProfile() {
 
       <p class="muted"
         style="font-size:12px;text-align:center">
-        STRYVEX v0.7.0
+        STRYVEX v0.7.1
       </p>
     </section>
 
