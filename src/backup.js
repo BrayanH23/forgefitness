@@ -1,3 +1,4 @@
+import { validateCardio } from './cardio.js';
 import { validateRecovery } from './recovery.js';
 import {
   openDatabase,
@@ -157,6 +158,7 @@ export function validateBackup(data) {
     if (!/^recovery:\d{4}-\d{2}-\d{2}$/.test(setting.key)) throw new Error('Invalid recovery date.');
     validateRecovery(setting.value);
   }
+  for(const setting of data.settings)if(setting.key.startsWith('cardio:')){if(!/^cardio:[a-f0-9-]{36}$/.test(setting.key))throw Error('Invalid cardio ID.');validateCardio(setting.value);}
   return data;
 }
 
