@@ -1,3 +1,4 @@
+import { buildCoach } from './coach.js';
 import { MEASUREMENTS, ANGLES, MAX_PHOTOS, validatePhysique, validatePhoto, physiqueHistory, photoHistory, physiqueStats, compressPhoto } from './physique.js';
 import { validateCardio, cardioHistory, cardioWeek, elapsedMinutes, CARDIO_GOAL } from './cardio.js';
 import { dayKey, groups, validateRecovery, recoveryHistory, guidance } from './recovery.js';
@@ -312,6 +313,10 @@ function renderCardio(){
  app.innerHTML=`${header()}<button class="secondary-button" data-page="home">← Home</button><h1>Cardio</h1><section class="section"><div class="card stack"><p class="accent">${w.count}/${CARDIO_GOAL} weekly sessions · ${Number(w.minutes.toFixed(1))} min</p><h2>${x?'Edit session':'Log session'}</h2><label>Activity<select data-cardio="type" style="width:100%;padding:10px;background:var(--surface-raised);color:inherit"><option value="treadmill">Treadmill</option><option value="bike" ${x?.type==='bike'?'selected':''}>Stationary bike</option></select></label><label>Date<input data-cardio="date" type="date" value="${x?.date??dayKey()}" style="width:100%;padding:10px"></label>${field('minutes','Duration (minutes)')}<div class="row between"><button class="secondary-button" data-action="cardio-timer">${cardioTimer?'Stop timer':'Start timer'}</button><span id="cardio-clock" class="muted">${cardioTimer?elapsedMinutes(cardioTimer)+' min':'Optional timer'}</span></div><details><summary>Optional details</summary><div class="stack">${field('distance','Distance (km)')}${field('speed','Average speed (km/h)')}${field('incline','Treadmill incline (%)')}${field('resistance','Bike resistance (machine level)')}<label>Intensity<select data-cardio="intensity" style="width:100%;padding:10px;background:var(--surface-raised);color:inherit">${['','easy','moderate','hard'].map(v=>`<option value="${v}" ${(x?.intensity??'')===v?'selected':''}>${v||'Not recorded'}</option>`).join('')}</select></label></div></details><button class="primary-button" data-action="save-cardio">Save session</button>${x?'<button class="secondary-button" data-action="cancel-cardio">Cancel edit</button>':''}</div></section><section class="section stack"><h2>Cardio history</h2>${cardio.map(v=>`<div class="card stack"><h3>${v.type==='bike'?'Stationary bike':'Treadmill'}</h3><p class="muted">${v.date} · ${v.minutes} min ${v.distance!==null?' · '+v.distance+' km':''} ${v.intensity?' · '+v.intensity:''}</p><p class="muted">${v.speed!==null?'Speed '+v.speed+' km/h · ':''}${v.incline!==null?'Incline '+v.incline+'%':''}${v.resistance!==null?'Resistance '+v.resistance:''}</p><button class="secondary-button" data-action="edit-cardio" data-id="${v.id}">Edit</button><button class="secondary-button" data-action="delete-cardio" data-id="${v.id}">Delete</button></div>`).join('')||'<p class="muted">No cardio sessions yet.</p>'}</section>`;
 }
 setInterval(()=>{const el=document.querySelector('#cardio-clock');if(el&&cardioTimer)el.textContent=elapsedMinutes(cardioTimer)+' min';},1000);
+function coachCard(weekly=false){
+ const advice=buildCoach({history,recovery,cardio,physique,workout:getToday().workout});
+ return `<section class="section"><details class="card"><summary style="color:var(--accent)">STRYVEX Coach · ${weekly?'Weekly review':safeNote(advice.title)}</summary><div class="stack" style="margin-top:14px">${weekly?`<h3>This week</h3><p>Strength: ${advice.weekly.strength}/5 workouts</p><p>Cardio: ${advice.weekly.cardio}/3 sessions · ${Number(advice.weekly.minutes.toFixed(1))} min</p><p>Recovery: ${advice.weekly.recovery} check-ins</p><p>${safeNote(advice.weekly.weight)}</p>`:`<p>${safeNote(advice.daily)}</p>${advice.priorities.map(p=>'<p class="muted">'+safeNote(p)+'</p>').join('')}`}<p class="muted" style="font-size:12px">Local rule-based guidance. Adjust to how you feel; not a medical assessment. Your workouts are never changed automatically.</p></div></details></section>`;
+}
 function renderDashboard() {
   const { date, dayIndex, workout } = getToday();
   const active = getCurrentWorkout();
@@ -336,6 +341,7 @@ function renderDashboard() {
       Ready to train?
     </h1>
     ${recoveryCard()}
+    ${coachCard()}
 
     <section class="section">
       <h2 class="section-title">
@@ -1250,6 +1256,7 @@ function renderProgress() {
   app.innerHTML = `
     ${header()}
     <section class="section">${recoveryTrends()}</section>
+    ${coachCard(true)}
     ${cardioSummary()}
     <h1>Your progress</h1>
     <section class="section stack">
@@ -1387,7 +1394,7 @@ function renderProfile() {
 
       <p class="muted"
         style="font-size:12px;text-align:center">
-        STRYVEX v0.7.1
+        STRYVEX v0.8.0
       </p>
     </section>
 
