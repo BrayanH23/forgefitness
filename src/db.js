@@ -261,3 +261,5 @@ export async function deleteRecovery(date=null){
  tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error||new Error('Recovery deletion failed.'));tx.onerror=()=>reject(tx.error);
  });
 }
+
+export async function deleteCardio(id){if(typeof id!=='string'||! /^[a-f0-9-]{36}$/.test(id))throw Error('Invalid cardio ID.');return write('settings',store=>store.delete('cardio:'+id));}
