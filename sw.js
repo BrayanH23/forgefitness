@@ -1,4 +1,4 @@
-const VERSION = '0.5.1';
+const VERSION = '0.5.2';
 
 const CACHE_PREFIX = 'forge-app-';
 
@@ -50,7 +50,7 @@ self.addEventListener('install', event => {
       );
 
       console.log(
-        'FORGE offline files installed:',
+        'STRYVEX offline files installed:',
         VERSION
       );
     })()
@@ -58,7 +58,7 @@ self.addEventListener('install', event => {
 });
 
 // ACTIVATE
-// Remove outdated FORGE application caches.
+// Remove outdated STRYVEX application caches.
 
 self.addEventListener('activate', event => {
   event.waitUntil(
@@ -77,7 +77,7 @@ self.addEventListener('activate', event => {
       await self.clients.claim();
 
       console.log(
-        'FORGE service worker active:',
+        'STRYVEX service worker active:',
         VERSION
       );
     })()

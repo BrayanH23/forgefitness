@@ -111,7 +111,7 @@ function header() {
     <header class="header">
       <div>
         <div class="brand">
-          FORGE<span class="accent">.</span>
+          STRYVEX<span class="accent">.</span>
         </div>
         <p class="eyebrow muted"
           style="margin-top:6px">
@@ -563,7 +563,7 @@ function renderRecommendation(exercise, workoutId) {
           font-weight:700;
           letter-spacing:1.3px;
         ">
-          FORGE INTELLIGENCE
+          STRYVEX INTELLIGENCE
         </span>
       </div>
 
@@ -1332,7 +1332,7 @@ function renderProfile() {
 
       <p class="muted"
         style="font-size:12px;text-align:center">
-        FORGE v0.5.1
+        STRYVEX v0.5.2
       </p>
     </section>
 
@@ -1478,7 +1478,7 @@ if (button.dataset.action === 'restore-backup') {
       ).length;
 
       const approved = confirm(
-        'Restore FORGE backup?\n\n' +
+        'Restore STRYVEX backup?\n\n' +
         'Completed workouts in backup: ' +
         completed + '\n\n' +
         'Existing workouts will be preserved. ' +
@@ -1680,7 +1680,7 @@ lastBackup = await getSetting(
     app.innerHTML = `
       ${header()}
       <div class="card stack">
-        <h2>Unable to load FORGE</h2>
+        <h2>Unable to load STRYVEX</h2>
         <p class="muted">
           Local storage could not be opened.
           Try reopening the application.
