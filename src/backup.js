@@ -1,3 +1,4 @@
+import { validatePhysique, validatePhoto, MAX_PHOTOS } from './physique.js';
 import { validateCardio } from './cardio.js';
 import { validateRecovery } from './recovery.js';
 import {
@@ -159,6 +160,11 @@ export function validateBackup(data) {
     validateRecovery(setting.value);
   }
   for(const setting of data.settings)if(setting.key.startsWith('cardio:')){if(!/^cardio:[a-f0-9-]{36}$/.test(setting.key))throw Error('Invalid cardio ID.');validateCardio(setting.value);}
+  let photoCount=0;
+  for(const setting of data.settings){
+    if(setting.key.startsWith('physique:')){const v=validatePhysique(setting.value);if(setting.key!=='physique:'+v.date)throw Error('Invalid physique key.');}
+    if(setting.key.startsWith('photo:')){const v=validatePhoto(setting.value);if(setting.key!=='photo:'+v.date+':'+v.angle)throw Error('Invalid photo key.');if(++photoCount>MAX_PHOTOS)throw Error('Too many photos in backup.');}
+  }
   return data;
 }
 

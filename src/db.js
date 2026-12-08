@@ -263,3 +263,5 @@ export async function deleteRecovery(date=null){
 }
 
 export async function deleteCardio(id){if(typeof id!=='string'||! /^[a-f0-9-]{36}$/.test(id))throw Error('Invalid cardio ID.');return write('settings',store=>store.delete('cardio:'+id));}
+
+export async function deletePhysique(key){if(typeof key!=='string'||! /^(physique:\d{4}-\d{2}-\d{2}|photo:\d{4}-\d{2}-\d{2}:(front|side|back))$/.test(key))throw Error('Invalid physique key.');return write('settings',store=>store.delete(key));}

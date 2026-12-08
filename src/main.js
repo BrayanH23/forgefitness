@@ -1,3 +1,4 @@
+import { MEASUREMENTS, ANGLES, MAX_PHOTOS, validatePhysique, validatePhoto, physiqueHistory, photoHistory, physiqueStats, compressPhoto } from './physique.js';
 import { validateCardio, cardioHistory, cardioWeek, elapsedMinutes, CARDIO_GOAL } from './cardio.js';
 import { dayKey, groups, validateRecovery, recoveryHistory, guidance } from './recovery.js';
 import { analyzePerformance } from './performance.js';
@@ -17,6 +18,7 @@ import {
   saveSetting,
   deleteRecovery,
   deleteCardio,
+  deletePhysique,
 } from './db.js';
 
 import {
@@ -41,6 +43,8 @@ const app = document.querySelector('#app');
 let history = [];
 let recovery = [];
 let cardio=[];
+let physique=[],photos=[],physiqueDate=null;
+async function refreshPhysique(){const settings=await getAllSettings();physique=physiqueHistory(settings);photos=photoHistory(settings);}
 let cardioEdit=null;
 let cardioTimer=null;
 let currentPage = 'home';
@@ -283,6 +287,18 @@ function recoveryTrends(){
  const avg=k=>(recent.reduce((s,x)=>s+x[k],0)/recent.length).toFixed(1);
  return `<details class="card" id="recovery-history"><summary>Recovery · ${recovery.length} check-ins</summary><div class="stack" style="margin-top:12px"><p>Last ${recent.length} check-ins · Average sleep: ${avg('sleep')} h · Energy: ${avg('energy')}/5</p>${recovery.map(x=>`<p class="muted">${x.date} · ${x.sleep} h · Quality ${x.quality}/5 · Energy ${x.energy}/5 · Stress ${x.stress}/5 · Sore: ${x.soreness.join(', ')||'None'}</p><button class="secondary-button" data-action="delete-recovery" data-date="${x.date}">Delete ${x.date}</button>`).join('')}<button class="secondary-button" data-action="clear-all-recovery">Clear all recovery history</button></div></details>`;
 }
+function physiqueSummary(){
+ const s=physiqueStats(physique);
+ return `<section class="section"><div class="card stack"><p class="eyebrow accent">Physique</p><h2>${s.latest===null?'Log your first weigh-in':s.latest+' lb'}</h2><p class="muted">Target: 160–165 lb · ${s.average===null?'No trend yet':'7-day average '+s.average.toFixed(1)+' lb'}</p><button class="secondary-button" data-page="physique">Physique dashboard →</button></div></section>`;
+}
+function renderPhysique(){
+ const date=physiqueDate||dayKey(),x=physique.find(v=>v.date===date),s=physiqueStats(physique);
+ const field=(k,label)=>`<label>${label}<input data-physique="${k}" type="number" min="0" step="0.1" value="${x?.[k]??''}" style="width:100%;padding:10px"></label>`;
+ const weights=s.weights.slice(0,60).reverse(),min=Math.min(...weights.map(v=>v.weight)),max=Math.max(...weights.map(v=>v.weight));
+ const points=weights.map((v,i)=>[12+i*296/Math.max(1,weights.length-1),90-(max===min?40:(v.weight-min)/(max-min)*76)]);
+ const chart=weights.length>1?`<svg viewBox="0 0 320 100" width="100%" role="img" aria-label="Weight trend, oldest to newest"><polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${points.map(p=>p.join(',')).join(' ')}"/></svg><p class="muted">${weights[0].date}: ${weights[0].weight} lb → ${weights.at(-1).date}: ${weights.at(-1).weight} lb</p>`:'<p class="muted">Log two weigh-ins to see a trend.</p>';
+ app.innerHTML=`${header()}<button class="secondary-button" data-page="home">← Home</button><h1>Physique</h1><section class="section"><div class="card stack"><p class="eyebrow accent">Weight trend · target 160–165 lb</p><h2>${s.latest===null?'No weigh-ins':s.latest+' lb'}</h2><p>7-day average: ${s.average===null?'—':s.average.toFixed(1)+' lb'} · Overall change: ${s.change===null?'—':s.change.toFixed(1)+' lb'}</p>${chart}</div></section><section class="section"><div class="card stack"><h2>Daily measurements</h2><label>Date<input id="physique-date" type="date" value="${date}" style="width:100%;padding:10px"></label>${field('weight','Bodyweight (lb)')}<details><summary>Optional measurements (inches)</summary><div class="stack">${MEASUREMENTS.map(k=>field(k,k[0].toUpperCase()+k.slice(1))).join('')}</div></details><button class="primary-button" data-action="save-physique">Save measurements</button></div></section><section class="section"><div class="card stack"><h2>Measurement changes</h2>${MEASUREMENTS.map(k=>{const rows=physique.filter(v=>v[k]!==null);return `<p>${k}: ${rows.length?rows[0][k]+' in':'—'} ${rows.length>1?' · Change '+(rows[0][k]-rows.at(-1)[k]).toFixed(1)+' in':''}</p>`}).join('')}</div></section><section class="section stack"><h2>Measurement history</h2>${physique.map(v=>`<div class="card stack"><p>${v.date} · ${v.weight===null?'No weight':v.weight+' lb'}</p><p class="muted">${MEASUREMENTS.filter(k=>v[k]!==null).map(k=>k+' '+v[k]+' in').join(' · ')}</p><button class="secondary-button" data-action="edit-physique" data-date="${v.date}">Edit</button><button class="secondary-button" data-action="delete-physique" data-date="${v.date}">Delete</button></div>`).join('')||'<p class="muted">No measurements yet.</p>'}</section><section class="section"><div class="card stack"><h2>Progress photos</h2><p class="muted">Local only. Photos are included in unencrypted backups. ${photos.length}/${MAX_PHOTOS} photos stored.</p><label>Date<input id="photo-date" type="date" value="${date}" style="width:100%;padding:10px"></label><label>Angle<select id="photo-angle" style="width:100%;padding:10px;background:var(--surface-raised);color:inherit">${ANGLES.map(a=>'<option>'+a+'</option>').join('')}</select></label><input id="photo-file" type="file" accept="image/*"><button class="primary-button" data-action="save-photo">Save photo</button></div></section><section class="section stack">${photos.map(p=>`<details class="card"><summary>${p.date} · ${p.angle}</summary><img loading="lazy" src="${p.image}" alt="${p.angle} progress photo" style="width:100%;max-height:450px;object-fit:contain"><button class="secondary-button" data-action="delete-photo" data-date="${p.date}" data-angle="${p.angle}">Delete photo</button></details>`).join('')}</section>`;
+}
 function cardioSummary(){
  const w=cardioWeek(cardio);
  return `<section class="section"><div class="card stack"><p class="eyebrow accent">Cardio</p><h2>${w.count}/${CARDIO_GOAL} sessions this week</h2>${progressBar(Math.min(100,w.count/CARDIO_GOAL*100))}<p class="muted">${Number(w.minutes.toFixed(1))} minutes this week</p><button class="secondary-button" data-page="cardio">Log cardio →</button></div></section>`;
@@ -319,6 +335,7 @@ function renderDashboard() {
     </h1>
     ${recoveryCard()}
     ${cardioSummary()}
+    ${physiqueSummary()}
 
     <section class="section">
       <h2 class="section-title">
@@ -1368,7 +1385,7 @@ function renderProfile() {
 
       <p class="muted"
         style="font-size:12px;text-align:center">
-        STRYVEX v0.6.2
+        STRYVEX v0.7.0
       </p>
     </section>
 
@@ -1380,6 +1397,8 @@ function render(page = currentPage, scroll = true) {
   currentPage = page;
 
   switch (page) {
+    case 'physique':
+      renderPhysique();break;
     case 'cardio':
       renderCardio();break;
     case 'workout':
@@ -1412,6 +1431,7 @@ let pendingEdits = Promise.resolve();
 app.addEventListener('change', event => {
   const input = event.target;
 
+  if(input.id==='physique-date'){physiqueDate=input.value||dayKey();render('physique',false);return;}
   if (!input.matches('[data-field]')) return;
 
   const exerciseId = input.dataset.exercise;
@@ -1445,6 +1465,24 @@ app.addEventListener('click', async event => {
 
   try {
     await pendingEdits;
+    if(button.dataset.action==='save-physique'){
+      const date=app.querySelector('#physique-date').value,v={date};
+      for(const k of ['weight',...MEASUREMENTS]){const raw=app.querySelector('[data-physique="'+k+'"]').value;v[k]=raw===''?null:Number(raw);}
+      let value;try{value=validatePhysique(v);}catch(error){showError(error);return;}
+      await saveSetting('physique:'+date,value);physiqueDate=date;await refreshPhysique();render('physique',false);return;
+    }
+    if(button.dataset.action==='edit-physique'){physiqueDate=button.dataset.date;render('physique');return;}
+    if(button.dataset.action==='delete-physique'){if(!confirm('Delete these measurements?'))return;await deletePhysique('physique:'+button.dataset.date);await refreshPhysique();render('physique',false);return;}
+    if(button.dataset.action==='save-photo'){
+      const date=app.querySelector('#photo-date').value,angle=app.querySelector('#photo-angle').value,file=app.querySelector('#photo-file').files[0];
+      const existing=photos.some(p=>p.date===date&&p.angle===angle);
+      if(existing&&!confirm('Replace this progress photo?'))return;
+      if(!existing&&photos.length>=MAX_PHOTOS){showError(Error('Photo limit reached. Delete an old photo first.'));return;}
+      let value;try{value=validatePhoto({date,angle,image:await compressPhoto(file)});}catch(error){showError(error);return;}
+      await saveSetting('photo:'+date+':'+angle,value);await refreshPhysique();render('physique',false);return;
+    }
+    if(button.dataset.action==='delete-photo'){if(!confirm('Delete this progress photo?'))return;await deletePhysique('photo:'+button.dataset.date+':'+button.dataset.angle);await refreshPhysique();render('physique',false);return;}
+
     if(button.dataset.action==='cardio-timer'){
       if(cardioTimer){const minutes=Math.max(0.1,elapsedMinutes(cardioTimer));app.querySelector('[data-cardio="minutes"]').value=minutes;cardioTimer=null;button.textContent='Start timer';app.querySelector('#cardio-clock').textContent='Timer stopped';}
       else {cardioTimer=Date.now();button.textContent='Stop timer';}
@@ -1453,16 +1491,16 @@ app.addEventListener('click', async event => {
     if(button.dataset.action==='save-cardio'){
       const read=k=>app.querySelector('[data-cardio="'+k+'"]').value,num=k=>read(k)===''?null:Number(read(k));
       let value;try{value=validateCardio({type:read('type'),date:read('date'),minutes:cardioTimer?Math.max(0.1,elapsedMinutes(cardioTimer)):num('minutes'),distance:num('distance'),speed:num('speed'),incline:num('incline'),resistance:num('resistance'),intensity:read('intensity')});}catch(error){showError(error);return;}
-      await saveSetting('cardio:'+(cardioEdit||crypto.randomUUID()),value);cardioEdit=null;cardioTimer=null;cardio=cardioHistory(await getAllSettings());render('cardio',false);return;
+      await saveSetting('cardio:'+(cardioEdit||crypto.randomUUID()),value);cardioEdit=null;cardioTimer=null;cardio=cardioHistory(await getAllSettings());await refreshPhysique();render('cardio',false);return;
     }
     if(button.dataset.action==='edit-cardio'){if(cardioTimer&&!confirm('Discard running timer?'))return;cardioTimer=null;cardioEdit=button.dataset.id;render('cardio');return;}
     if(button.dataset.action==='cancel-cardio'){cardioEdit=null;cardioTimer=null;render('cardio');return;}
-    if(button.dataset.action==='delete-cardio'){if(!confirm('Delete this cardio session?'))return;await deleteCardio(button.dataset.id);if(cardioEdit===button.dataset.id){cardioEdit=null;cardioTimer=null;}cardio=cardioHistory(await getAllSettings());render('cardio',false);return;}
+    if(button.dataset.action==='delete-cardio'){if(!confirm('Delete this cardio session?'))return;await deleteCardio(button.dataset.id);if(cardioEdit===button.dataset.id){cardioEdit=null;cardioTimer=null;}cardio=cardioHistory(await getAllSettings());await refreshPhysique();render('cardio',false);return;}
 
     if(['clear-recovery','delete-recovery','clear-all-recovery'].includes(button.dataset.action)){
       const action=button.dataset.action,all=action==='clear-all-recovery',date=action==='clear-recovery'?dayKey():button.dataset.date;
       if((all||recovery.some(x=>x.date===date))&&!confirm(all?'Delete all recovery check-ins? Workout history will not change.':'Delete this recovery check-in?'))return;
-      await deleteRecovery(all?null:date);recovery=recoveryHistory(await getAllSettings());cardio=cardioHistory(await getAllSettings());
+      await deleteRecovery(all?null:date);recovery=recoveryHistory(await getAllSettings());cardio=cardioHistory(await getAllSettings());await refreshPhysique();
       render(action==='clear-recovery'?'home':'progress',false);
       if(action==='clear-recovery')document.querySelector('#recovery-card').open=true;
       else {const details=document.querySelector('#recovery-history');if(details)details.open=true;}
@@ -1472,7 +1510,7 @@ app.addEventListener('click', async event => {
       const card=button.closest('details'),read=k=>card.querySelector('[data-recovery="'+k+'"]').value;
       if(read('sleep')==='')throw new Error('Enter sleep hours.');
       const value=validateRecovery({sleep:Number(read('sleep')),quality:Number(read('quality')),energy:Number(read('energy')),stress:Number(read('stress')),soreness:[...card.querySelectorAll('[data-sore]:checked')].map(x=>x.dataset.sore)});
-      await saveSetting('recovery:'+dayKey(),value);recovery=recoveryHistory(await getAllSettings());cardio=cardioHistory(await getAllSettings());render('home',false);return;
+      await saveSetting('recovery:'+dayKey(),value);recovery=recoveryHistory(await getAllSettings());cardio=cardioHistory(await getAllSettings());await refreshPhysique();render('home',false);return;
     }
 
 if (button.dataset.custom) {
@@ -1557,7 +1595,7 @@ if (button.dataset.action === 'restore-backup') {
       if (!approved) return;
 
       const result = await restoreBackup(data);
-      recovery=recoveryHistory(await getAllSettings());cardio=cardioHistory(await getAllSettings());
+      recovery=recoveryHistory(await getAllSettings());cardio=cardioHistory(await getAllSettings());await refreshPhysique();
 
       history = await getCompletedSessions();
 
@@ -1734,7 +1772,7 @@ async function initialize() {
 
   try {
     await openDatabase();
-    recovery=recoveryHistory(await getAllSettings());cardio=cardioHistory(await getAllSettings());
+    recovery=recoveryHistory(await getAllSettings());cardio=cardioHistory(await getAllSettings());await refreshPhysique();
 await loadWorkout();
 
 lastBackup = await getSetting(
