@@ -316,7 +316,7 @@ function renderCardio(){
 setInterval(()=>{const el=document.querySelector('#cardio-clock');if(el&&cardioTimer)el.textContent=elapsedMinutes(cardioTimer)+' min';},1000);
 function coachCard(weekly=false){
  const advice=buildCoach({history,recovery,cardio,physique,workout:getToday().workout});
- return `<section class="section"><details class="card"><summary style="color:var(--accent)">STRYVEX Coach · ${weekly?'Weekly review':safeNote(advice.title)}</summary><div class="stack" style="margin-top:14px">${weekly?`<p>Strength: ${advice.weekly.strength}/5 · Cardio: ${advice.weekly.cardio}/3</p><p>Recovery: ${advice.weekly.recovery} check-ins</p><p>${safeNote(advice.weekly.weight)}</p><label>Summary period<select id="review-period" style="width:100%;padding:10px;background:var(--surface-raised);color:inherit"><option value="current">This week</option><option value="previous">Last completed week</option></select></label><button class="secondary-button" data-action="copy-weekly-review">Copy weekly summary</button><p class="muted" style="font-size:12px">Paste into ChatGPT for recommendations. No photos or automatic sharing.</p><textarea id="review-copy-fallback" hidden readonly style="width:100%;min-height:160px"></textarea>`:coachHighlights(advice).map(p=>'<p>'+safeNote(p)+'</p>').join('')}<p class="muted" style="font-size:12px">Advisory only · No automatic changes</p></div></details></section>`;
+ return `<section class="section"><details class="card"><summary style="color:var(--accent)">STRYVEX Coach · ${weekly?'Weekly review':safeNote(advice.title)}</summary><div class="stack" style="margin-top:14px">${weekly?`<p>Strength: ${advice.weekly.strength}/5 · Cardio: ${advice.weekly.cardio}/3</p><p>Recovery: ${advice.weekly.recovery} check-ins</p><p>${safeNote(advice.weekly.weight)}</p><label>Summary period<select id="review-period" style="width:100%;padding:10px;background:var(--surface-raised);color:inherit"><option value="current">This week</option><option value="previous">Last completed week</option></select></label><button class="secondary-button" data-action="copy-weekly-review">Copy weekly summary</button><p id="review-copy-status" class="muted" role="status"></p><p class="muted" style="font-size:12px">Paste into ChatGPT for recommendations. No photos or automatic sharing.</p><textarea id="review-copy-fallback" hidden readonly style="width:100%;min-height:160px"></textarea>`:coachHighlights(advice).map(p=>'<p>'+safeNote(p)+'</p>').join('')}<p class="muted" style="font-size:12px">Advisory only · No automatic changes</p></div></details></section>`;
 }
 function renderDashboard() {
   const { date, dayIndex, workout } = getToday();
@@ -1395,7 +1395,7 @@ function renderProfile() {
 
       <p class="muted"
         style="font-size:12px;text-align:center">
-        STRYVEX v0.9.0
+        STRYVEX v0.9.1
       </p>
     </section>
 
@@ -1468,17 +1468,28 @@ app.addEventListener('change', event => {
 app.addEventListener('click', async event => {
   const button = event.target.closest('button');
 
-  if (!button || busy) return;
+  if (!button) return;
+  if(button.dataset.action==='copy-weekly-review'){
+    const value=weeklySummary({history,cardio,recovery,physique,previous:app.querySelector('#review-period').value==='previous'});
+    const field=app.querySelector('#review-copy-fallback');
+    const status=app.querySelector('#review-copy-status');
+    field.value=value;
+    try{
+      if(!navigator.clipboard?.writeText)throw Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(value);
+      field.hidden=true;status.textContent='Copied — paste into ChatGPT.';
+    }catch{
+      field.hidden=false;field.focus();field.select();status.textContent='Select and copy the summary below.';
+    }
+    return;
+  }
+  if (busy) return;
 
   busy = true;
   button.disabled = true;
 
   try {
-    if(button.dataset.action==='copy-weekly-review'){
-      const value=weeklySummary({history,cardio,recovery,physique,previous:app.querySelector('#review-period').value==='previous'});
-      try{await navigator.clipboard.writeText(value);button.textContent='Copied — paste into ChatGPT';}catch{const field=app.querySelector('#review-copy-fallback');field.hidden=false;field.value=value;field.focus();field.select();button.textContent='Select and copy summary below';}return;
-    }
-    await pendingEdits;
+        await pendingEdits;
     if(button.dataset.action==='save-physique'){
       const date=app.querySelector('#physique-date').value,v={date};
       for(const k of ['weight',...MEASUREMENTS]){const raw=app.querySelector('[data-physique="'+k+'"]').value;v[k]=raw===''?null:Number(raw);}
