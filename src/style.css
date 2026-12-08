@@ -248,3 +248,12 @@ input[type="date"] {
 input[type="date"]::-webkit-date-and-time-value { text-align:center; margin:0; min-width:0; }
 input[type="date"]::-webkit-datetime-edit { padding:0; }
 .nav-item { min-width:0; padding:0 2px; }
+
+/* Consistent mobile controls and readable long values. */
+select, textarea { font: inherit; font-size:16px; max-width:100%; min-width:0; color:var(--text); background:var(--surface-raised); border:1px solid var(--border); border-radius:10px; }
+select { min-height:44px; }
+textarea { padding:10px; }
+summary { min-height:44px; align-content:center; cursor:pointer; }
+select:focus-visible, textarea:focus-visible, summary:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.card { min-width:0; overflow-wrap:anywhere; }
+input[type=file] { max-width:100%; }
