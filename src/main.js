@@ -14,6 +14,7 @@ import {
   getSetting,
   getAllSettings,
   saveSetting,
+  deleteRecovery,
 } from './db.js';
 
 import {
@@ -269,13 +270,13 @@ function progressBar(percentage) {
 function recoveryCard(){
  const today=recovery.find(x=>x.date===dayKey());
  const select=(key,label,low,high)=>'<label>'+label+'<select data-recovery="'+key+'" style="width:100%;padding:10px;background:var(--surface-raised);color:inherit">'+[1,2,3,4,5].map(n=>'<option value="'+n+'" '+((today?.[key]??3)===n?'selected':'')+'>'+n+(n===1?' — '+low:n===5?' — '+high:'')+'</option>').join('')+'</select></label>';
- return `<section class="section"><details class="card" id="recovery-card"><summary style="color:var(--accent);padding:8px 0">Daily recovery · ${today?'Logged':'Optional check-in'}</summary><div class="stack" style="margin-top:12px"><p class="muted">${guidance(today)}</p><label>Sleep (hours)<input data-recovery="sleep" type="number" min="0" max="24" step="0.25" value="${today?.sleep??''}" style="width:100%;padding:10px"></label>${select('quality','Sleep quality','Poor','Excellent')}${select('energy','Energy','Low','High')}${select('stress','Stress','Low','High')}<p>Sore muscle groups</p>${groups.map(g=>`<label><input type="checkbox" data-sore="${g}" ${today?.soreness.includes(g)?'checked':''}> ${g}</label>`).join('')}<button class="primary-button" data-action="save-recovery">Save check-in</button><p class="muted">Self-reported guidance, not a medical assessment.</p></div></details></section>`;
+ return `<section class="section"><details class="card" id="recovery-card"><summary style="color:var(--accent);padding:8px 0">Daily recovery · ${today?'Logged':'Optional check-in'}</summary><div class="stack" style="margin-top:12px"><p class="muted">${guidance(today)}</p><label>Sleep (hours)<input data-recovery="sleep" type="number" min="0" max="24" step="0.25" value="${today?.sleep??''}" style="width:100%;padding:10px"></label>${select('quality','Sleep quality','Poor','Excellent')}${select('energy','Energy','Low','High')}${select('stress','Stress','Low','High')}<p>Sore muscle groups</p>${groups.map(g=>`<label><input type="checkbox" data-sore="${g}" ${today?.soreness.includes(g)?'checked':''}> ${g}</label>`).join('')}<button class="primary-button" data-action="save-recovery">Save check-in</button><button class="secondary-button" data-action="clear-recovery">Clear today's check-in</button><p class="muted">Self-reported guidance, not a medical assessment.</p></div></details></section>`;
 }
 function recoveryTrends(){
  const recent=recovery.slice(0,7);
  if(!recent.length)return '<div class="card muted">No recovery check-ins yet.</div>';
  const avg=k=>(recent.reduce((s,x)=>s+x[k],0)/recent.length).toFixed(1);
- return `<details class="card"><summary>Recovery · last ${recent.length} check-ins</summary><div class="stack" style="margin-top:12px"><p>Average sleep: ${avg('sleep')} h · Energy: ${avg('energy')}/5</p>${recent.map(x=>`<p class="muted">${x.date} · ${x.sleep} h · Quality ${x.quality}/5 · Energy ${x.energy}/5 · Stress ${x.stress}/5 · Sore: ${x.soreness.join(', ')||'None'}</p>`).join('')}</div></details>`;
+ return `<details class="card" id="recovery-history"><summary>Recovery · ${recovery.length} check-ins</summary><div class="stack" style="margin-top:12px"><p>Last ${recent.length} check-ins · Average sleep: ${avg('sleep')} h · Energy: ${avg('energy')}/5</p>${recovery.map(x=>`<p class="muted">${x.date} · ${x.sleep} h · Quality ${x.quality}/5 · Energy ${x.energy}/5 · Stress ${x.stress}/5 · Sore: ${x.soreness.join(', ')||'None'}</p><button class="secondary-button" data-action="delete-recovery" data-date="${x.date}">Delete ${x.date}</button>`).join('')}<button class="secondary-button" data-action="clear-all-recovery">Clear all recovery history</button></div></details>`;
 }
 function renderDashboard() {
   const { date, dayIndex, workout } = getToday();
@@ -770,7 +771,6 @@ function renderExercise(exercise, workoutId) {
 
             ${renderRecommendation(exercise, workoutId)}
       ${customizationControls(exercise)}
-      ${exercise.unit!=='seconds'&&completed?`<details><summary>Optional reps in reserve (RIR)</summary><div class="stack">${exercise.logs.map((s,i)=>s.completed?`<button class="secondary-button" data-action="set-rir" data-exercise="${safeNote(exercise.id)}" data-index="${i}">Set ${i+1}: ${Number.isInteger(s.rir)&&s.rir>=0&&s.rir<=5?s.rir+(s.rir===5?'+':''):'Not logged'}</button>`:'').join('')}</div></details>`:''}
 
       <div style="
         display:grid;
@@ -942,7 +942,6 @@ function renderActiveWorkout(session) {
 
     <section class="section stack">
       <button class="secondary-button" data-custom="workout-note">Edit workout note</button>
-      <div class="card muted">${session.exercises.flatMap(e=>e.logs.filter(s=>s.completed&&Number.isInteger(s.rir)&&s.rir>=0&&s.rir<=5).map(s=>safeNote(e.name)+' · Set '+s.number+': '+s.rir+(s.rir===5?'+':'')+' RIR')).join('<br>')||'No RIR recorded'}</div>
       ${session.notes ? `<p style="white-space:pre-wrap;overflow-wrap:anywhere">${safeNote(session.notes)}</p>` : ""}
       <button class="primary-button"
         data-action="finish">
@@ -1351,7 +1350,7 @@ function renderProfile() {
 
       <p class="muted"
         style="font-size:12px;text-align:center">
-        STRYVEX v0.6.0
+        STRYVEX v0.6.1
       </p>
     </section>
 
@@ -1426,15 +1425,22 @@ app.addEventListener('click', async event => {
 
   try {
     await pendingEdits;
+    if(['clear-recovery','delete-recovery','clear-all-recovery'].includes(button.dataset.action)){
+      const action=button.dataset.action,all=action==='clear-all-recovery',date=action==='clear-recovery'?dayKey():button.dataset.date;
+      if((all||recovery.some(x=>x.date===date))&&!confirm(all?'Delete all recovery check-ins? Workout history will not change.':'Delete this recovery check-in?'))return;
+      await deleteRecovery(all?null:date);recovery=recoveryHistory(await getAllSettings());
+      render(action==='clear-recovery'?'home':'progress',false);
+      if(action==='clear-recovery')document.querySelector('#recovery-card').open=true;
+      else {const details=document.querySelector('#recovery-history');if(details)details.open=true;}
+      return;
+    }
     if(button.dataset.action==='save-recovery'){
       const card=button.closest('details'),read=k=>card.querySelector('[data-recovery="'+k+'"]').value;
       if(read('sleep')==='')throw new Error('Enter sleep hours.');
       const value=validateRecovery({sleep:Number(read('sleep')),quality:Number(read('quality')),energy:Number(read('energy')),stress:Number(read('stress')),soreness:[...card.querySelectorAll('[data-sore]:checked')].map(x=>x.dataset.sore)});
       await saveSetting('recovery:'+dayKey(),value);recovery=recoveryHistory(await getAllSettings());render('home',false);return;
     }
-    if(button.dataset.action==='set-rir'){
-      const id=button.dataset.exercise,index=Number(button.dataset.index);const set=getCurrentWorkout().exercises.find(e=>e.id===id).logs[index];const value=prompt('Reps in reserve (0–5; blank clears; 5 means 5 or more)',set.rir??'');if(value===null)return;await updateSet(id,index,{rir:value});render('workout',false);return;
-    }
+
 if (button.dataset.custom) {
   const action=button.dataset.custom,id=button.dataset.exercise;
   const session=getCurrentWorkout(),e=session.exercises.find(x=>x.id===id);

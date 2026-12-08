@@ -249,3 +249,15 @@ export async function exportData() {
     };
   });
 }
+
+// Delete only recovery settings, atomically; never touch workouts.
+export async function deleteRecovery(date=null){
+ if(date!==null&&!/^\d{4}-\d{2}-\d{2}$/.test(date))throw new Error('Invalid recovery date.');
+ const db=await openDatabase();
+ return new Promise((resolve,reject)=>{
+ const tx=db.transaction('settings','readwrite'),store=tx.objectStore('settings');
+ const req=store.openCursor();
+ req.onsuccess=()=>{const cursor=req.result;if(!cursor)return;const key=cursor.key;if(typeof key==='string'&&key.startsWith('recovery:')&&(date===null||key==='recovery:'+date))cursor.delete();cursor.continue();};
+ tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error||new Error('Recovery deletion failed.'));tx.onerror=()=>reject(tx.error);
+ });
+}
