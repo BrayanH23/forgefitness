@@ -142,6 +142,7 @@ export function validateBackup(data) {
     ids.add(session.id);
   }
 
+  const settingKeys = new Set();
   for (const setting of data.settings) {
     if (
       !isObject(setting) ||
@@ -153,10 +154,14 @@ export function validateBackup(data) {
         'The backup contains invalid settings.'
       );
     }
+    if(settingKeys.has(setting.key))throw Error('The backup contains duplicate setting keys.');
+    settingKeys.add(setting.key);
   }
 
   for (const setting of data.settings) if (setting.key.startsWith('recovery:')) {
     if (!/^recovery:\d{4}-\d{2}-\d{2}$/.test(setting.key)) throw new Error('Invalid recovery date.');
+    const date=setting.key.slice(9);
+    if(!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)throw Error('Invalid recovery date.');
     validateRecovery(setting.value);
   }
   for(const setting of data.settings)if(setting.key.startsWith('cardio:')){if(!/^cardio:[a-f0-9-]{36}$/.test(setting.key))throw Error('Invalid cardio ID.');validateCardio(setting.value);}
@@ -306,6 +311,12 @@ export async function restoreBackup(data) {
         return;
       }
 
+      const keysRequest=settings.getAllKeys();
+      keysRequest.onsuccess=()=>{
+        const keys=new Set(keysRequest.result.filter(k=>typeof k==='string'&&k.startsWith('photo:')));
+        for(const setting of data.settings)if(setting.key.startsWith('photo:'))keys.add(setting.key);
+        if(keys.size>MAX_PHOTOS){failure=Error('Restoring would exceed the photo limit. Remove old photos first.');transaction.abort();return;}
+      };
       for (const session of data.sessions) {
         if (session.status !== 'completed') {
           result.activeSkipped++;
