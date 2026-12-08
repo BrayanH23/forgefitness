@@ -1452,7 +1452,7 @@ app.addEventListener('click', async event => {
     }
     if(button.dataset.action==='save-cardio'){
       const read=k=>app.querySelector('[data-cardio="'+k+'"]').value,num=k=>read(k)===''?null:Number(read(k));
-      const value=validateCardio({type:read('type'),date:read('date'),minutes:cardioTimer?Math.max(0.1,elapsedMinutes(cardioTimer)):num('minutes'),distance:num('distance'),speed:num('speed'),incline:num('incline'),resistance:num('resistance'),intensity:read('intensity')});
+      let value;try{value=validateCardio({type:read('type'),date:read('date'),minutes:cardioTimer?Math.max(0.1,elapsedMinutes(cardioTimer)):num('minutes'),distance:num('distance'),speed:num('speed'),incline:num('incline'),resistance:num('resistance'),intensity:read('intensity')});}catch(error){showError(error);return;}
       await saveSetting('cardio:'+(cardioEdit||crypto.randomUUID()),value);cardioEdit=null;cardioTimer=null;cardio=cardioHistory(await getAllSettings());render('cardio',false);return;
     }
     if(button.dataset.action==='edit-cardio'){if(cardioTimer&&!confirm('Discard running timer?'))return;cardioTimer=null;cardioEdit=button.dataset.id;render('cardio');return;}
@@ -1632,6 +1632,7 @@ if (button.dataset.deleteHistory) {
 }
 
 if (button.dataset.page) {
+  if(currentPage==='cardio'&&button.dataset.page!=='cardio'){if(cardioTimer&&!confirm('Leave cardio and discard running timer?'))return;cardioTimer=null;cardioEdit=null;}
   render(button.dataset.page);
   return;
 }
