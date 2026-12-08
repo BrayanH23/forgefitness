@@ -1,4 +1,3 @@
-import { parseRir } from './recovery.js';
 import { program, exercises } from './program.js';
 
 import {
@@ -213,10 +212,6 @@ export function updateSet(
         : null;
     }
 
-    if ('rir' in changes) {
-      if (!set.completed || exercise.unit === 'seconds') throw new Error('RIR is for completed repetition sets.');
-      set.rir = parseRir(changes.rir);
-    }
     if (!set.completed) delete set.rir;
 
     if (set.completed) {
