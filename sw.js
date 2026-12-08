@@ -1,4 +1,4 @@
-const VERSION = '0.5.2';
+const VERSION = '0.6.0';
 
 const CACHE_PREFIX = 'forge-app-';
 
@@ -20,6 +20,7 @@ const APP_FILES = [
   './src/backup.js',
   './src/progression.js',
   './src/performance.js',
+  './src/recovery.js',
 
   './icons/icon-192.png',
   './icons/icon-512.png',
