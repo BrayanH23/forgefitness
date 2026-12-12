@@ -28,7 +28,10 @@ export function analyzePerformance(history, now = new Date()) {
       const weight=weighted&&valid.length?Math.max(...valid.map(s=>s.weight)):null;
       const reps=Math.max(...sets.map(s=>s.reps));
       const repsAtWeight=weight===null?reps:Math.max(...valid.filter(s=>s.weight===weight).map(s=>s.reps));
-      record.points.push({date:session.completedAt,weight,reps:repsAtWeight,volume,sets:sets.length});
+      const loggedSets=(e.logs || []).flatMap((s,index) =>
+        s.completed && Number.isFinite(s.reps) && s.reps>0
+          ? [{number:index+1,reps:s.reps,weight:Number.isFinite(s.weight)&&s.weight>=0?s.weight:null}] : []);
+      record.points.push({date:session.completedAt,weight,reps:repsAtWeight,volume,sets:sets.length,loggedSets});
       if(weight!==null) record.bestWeight=record.bestWeight===null?weight:Math.max(record.bestWeight,weight);
       record.bestReps=record.bestReps===null?reps:Math.max(record.bestReps,reps);
     }

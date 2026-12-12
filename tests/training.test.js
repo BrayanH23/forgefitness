@@ -79,3 +79,13 @@ test('rest ring uses a stable scale across reload, pause and adjustments',async(
  assert.equal(restFraction(longer,136000),0);
  assert.equal(restFraction(null),0);
 });
+
+test('performance points expose the exact completed sets with their original numbering',async()=>{
+ const {analyzePerformance}=await import('../src/performance.js');
+ const history=[{status:'completed',completedAt:'2026-12-04T17:00:00Z',exercises:[{id:'bench',name:'Bench',weightMode:'per-dumbbell',unit:'reps',logs:[
+  {completed:true,reps:10,weight:42.5},{completed:false,reps:9,weight:45},{completed:true,reps:8,weight:47.25}
+ ]}]}];
+ const point=analyzePerformance(history).exercises[0].points[0];
+ assert.equal(point.weight,47.25);
+ assert.deepEqual(point.loggedSets,[{number:1,reps:10,weight:42.5},{number:3,reps:8,weight:47.25}]);
+});

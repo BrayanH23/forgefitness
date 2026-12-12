@@ -914,7 +914,7 @@ function renderFocusSet(session){
   <div class="stage-label"><span class="eyebrow stage-live">Current set</span><span class="eyebrow stage-next">Up next</span><span class="stage-set">${index+1}<span> / ${exercise.logs.length}</span></span></div>
   <h2 id="focus-heading" tabindex="-1">${safeNote(exercise.name)}</h2>
   <p class="stage-prescription">${prescription} ${unit.toLowerCase()}<span aria-hidden="true"> / </span><span>${bodyweight?'Bodyweight':'Target range'}</span></p>
-  <div id="focus-rest" data-next="${safeNote(exercise.name)} · set ${index+1}"></div>
+  <div id="focus-rest" data-next="Set ${index+1} of ${exercise.logs.length}"></div>
   <div class="focus-entry stack">
     <div class="stage-entry-label"><span>Log this set</span>${previous?`<span>Last: <strong>${bodyweight?'':previous.weight+' lb × '}${previous.reps} ${unit.toLowerCase()}</strong></span>`:''}</div>
     <div class="focus-fields">${bodyweight?'':field('weight',exercise.weightMode==='per-dumbbell'?'Weight (lb each)':exercise.weightMode==='per-side'?'Weight (lb per side)':'Weight (lb)',draft.weight,'inputmode="decimal" min="0" max="52.5" step="any"')}${field('reps',unit,draft.reps,'inputmode="numeric" min="1" step="1" required')}</div>
@@ -934,7 +934,7 @@ function renderFocusSet(session){
 
 function renderActiveWorkout(session) {
   const progress=getWorkoutProgress(session),current=focusSet(session);
-  const undo=session.undoSet?'<button class="secondary-button workout-undo" data-action="undo-set">Undo<span class="sr-only"> last set</span></button>':'';
+  const undo='<button class="secondary-button workout-undo" data-action="undo-set" '+(session.undoSet?'':'disabled')+'>Undo<span class="sr-only"> last set</span></button>';
   app.innerHTML=`
     <div class="workout-brand">${header('<button class="quiet-button workout-exit" data-page="home">Back to Home</button>')}</div>
     <section class="workout-status" aria-labelledby="workout-title">
@@ -945,7 +945,7 @@ function renderActiveWorkout(session) {
       <div class="row workout-total"><span>${progress.completed}/${progress.total} sets</span>${setMeter(progress)}</div>
     </section>
     ${showAllSets?'':renderFocusSet(session)}
-    ${showAllSets&&undo?`<div class="set-undo row between"><span>Set saved</span>${undo}</div>`:''}
+    ${showAllSets&&session.undoSet?`<div class="set-undo row between"><span>Set saved</span>${undo}</div>`:''}
     <div class="workout-tools">
       <button class="quiet-button focus-toggle" data-action="toggle-workout-view">${showAllSets?'Back to current set':'All sets & edits'}</button>
     </div>
@@ -1152,26 +1152,43 @@ function renderHistoryDetail(session,{scroll=true,notice=''}={}) {
   if(scroll)window.scrollTo(0, 0);
 }
 
+function renderLiftTrend(exercise){
+  const series=exercise.points.slice(-10);
+  const valid=series.map((point,index)=>({point,index})).filter(({point})=>!exercise.weighted||point.weight!==null).slice(-5);
+  const unit=exercise.unit==='seconds'?'sec':'reps';
+  const weightUnit=exercise.weightMode==='per-dumbbell'?'lb each':exercise.weightMode==='per-side'?'lb per side':'lb';
+  const amount=n=>Number(n).toLocaleString('en-CA',{maximumFractionDigits:12});
+  const summary=point=>point.weight===null?`${amount(point.reps)} ${unit}`:`${amount(point.weight)} ${weightUnit} × ${amount(point.reps)} ${unit}`;
+  const detail=point=>`<p class="trend-session-date">${safeNote(formatDate(point.date))}</p><ol class="trend-set-list">${point.loggedSets.map(set=>`<li><span>Set ${set.number}</span><strong>${exercise.weighted?(set.weight===null?'Weight not saved · ':amount(set.weight)+' '+weightUnit+' × '):''}${amount(set.reps)} ${unit}</strong></li>`).join('')}</ol>`;
+  const values=valid.map(({point})=>exercise.weighted?point.weight:point.reps);
+  const min=Math.min(...values),max=Math.max(...values);
+  const coords=values.map((value,index)=>[(index+.5)*320/values.length,max===min?52:83-(value-min)/(max-min)*65]);
+  const latest=series.length-1;
+  const plot=coords.length?`<div class="trend-plot" style="--trend-count:${coords.length}">
+    <svg viewBox="0 0 320 104" preserveAspectRatio="none" aria-hidden="true"><path class="trend-grid" d="M0 18h320M0 52h320M0 83h320"/><polyline points="${coords.map(c=>c.join(',')).join(' ')}"/></svg>
+    ${valid.map(({point,index},i)=>`<button type="button" data-trend-point="${index}" aria-pressed="${index===latest}" aria-label="${safeNote(formatDate(point.date))}, session ${index+1}: ${safeNote(summary(point))}" style="--point-y:${coords[i][1]/104*100}%"><span aria-hidden="true"></span></button>`).join('')}
+  </div>`:'';
+  return `<details class="card lift-trend"><summary>${safeNote(exercise.name)} · ${exercise.points.length} ${exercise.points.length===1?'session':'sessions'}</summary>
+  <div class="trend-body">
+    <p class="muted">${exercise.weighted&&exercise.bestWeight!==null?'Best weight: '+amount(exercise.bestWeight)+' '+weightUnit+' · ':''}Best ${unit}: ${amount(exercise.bestReps)}</p>
+    ${plot}
+    ${plot?`<p class="trend-caption muted">${exercise.weighted?'Heaviest set':'Best '+unit} per session · Tap a point for sets</p>`:''}
+    <label class="trend-selector">Session<select data-trend-select>${series.map((point,index)=>`<option value="${index}" ${index===latest?'selected':''}>${safeNote(formatDate(point.date))} · ${safeNote(summary(point))}${series.some((other,i)=>i!==index&&formatDate(other.date)===formatDate(point.date))?' (#'+(index+1)+')':''}</option>`).reverse().join('')}</select></label>
+    <div class="trend-readout" data-trend-active aria-live="polite">${detail(series[latest])}</div>
+    ${series.map((point,index)=>`<template data-trend-record="${index}">${detail(point)}</template>`).join('')}
+  </div></details>`;
+}
 function renderProgress() {
   const stats = getStats(history);
   const data = analyzePerformance(history);
-  const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const escape = safeNote;
   const number = value => Number(value).toLocaleString('en-CA', {maximumFractionDigits:1});
   const current = data.weeks.current;
   const previous = data.weeks.previous;
   const comparison = previous.volume > 0
     ? ((current.volume / previous.volume - 1)*100).toFixed(1) + '% vs same period last week'
     : 'No comparable prior volume yet';
-  const exerciseCards = data.exercises.map(e => {
-    const points = e.points.filter(p => !e.weighted || p.weight !== null);
-    const values = points.map(p => e.weighted ? p.weight : p.reps);
-    const min = Math.min(...values), max = Math.max(...values);
-    const coords = values.map((v,i) => [12 + i*296/Math.max(1,values.length-1), 90 - (max===min ? 40 : (v-min)/(max-min)*76)]);
-    const chart = values.length > 1 ? '<svg viewBox="0 0 320 104" role="img" aria-label="Performance trend" style="width:100%;height:auto"><polyline fill="none" stroke="#c6fa79" stroke-width="2.5" points="'+coords.map(p=>p.join(',')).join(' ')+'"/>'+coords.map(p=>'<circle fill="#c6fa79" r="3" cx="'+p[0]+'" cy="'+p[1]+'"/>').join('')+'</svg>' : '<p class="muted">Baseline recorded. Complete another session to see a trend.</p>';
-    const unit = e.unit === 'seconds' ? 'sec' : 'reps';
-    const weightLabel = e.weightMode === 'per-dumbbell' ? 'lb each' : e.weightMode === 'per-side' ? 'lb per side' : 'lb';
-    return '<details class="card"><summary style="cursor:pointer;padding:6px 0;font-weight:600">'+escape(e.name)+' · '+points.length+' sessions</summary><div class="stack" style="margin-top:14px"><p class="muted">'+(e.weighted && e.bestWeight!==null ? 'Best weight: '+number(e.bestWeight)+' '+weightLabel+' · ' : '')+'Best '+unit+': '+number(e.bestReps)+'</p>'+chart+'<p class="muted">'+(e.weighted?'Chart: heaviest completed set ('+weightLabel+')':'Chart: best '+unit)+' per session</p>'+points.slice(-10).reverse().map(p=>'<div style="border-top:1px solid var(--border);padding-top:8px">'+escape(formatDate(p.date))+' · '+(p.weight===null?'':number(p.weight)+' '+weightLabel+' × ')+number(p.reps)+' '+unit+'</div>').join('')+'</div></details>';
-  }).join('');
+  const exerciseCards = data.exercises.map(renderLiftTrend).join('');
   app.innerHTML = `
     ${header()}
     <div class="progress-heading"><p class="eyebrow accent">Training log</p><h1>Your progress</h1></div>
@@ -1349,6 +1366,20 @@ app.addEventListener('submit',async event=>{
  }finally{busy=false;submit.disabled=false;}
 });
 
+function selectTrend(card,index){
+  const record=card?.querySelector(`[data-trend-record="${index}"]`);
+  if(!record)return;
+  const picker=card.querySelector('[data-trend-select]');
+  if(picker)picker.value=index;
+  for(const node of card.querySelectorAll('[data-trend-point]'))
+    node.setAttribute('aria-pressed',String(node.dataset.trendPoint===String(index)));
+  const active=card.querySelector('[data-trend-active]');
+  if(active)active.innerHTML=record.innerHTML;
+}
+app.addEventListener('change',event=>{
+  if(event.target.matches('[data-trend-select]'))selectTrend(event.target.closest('.lift-trend'),Number(event.target.value));
+});
+
 app.addEventListener('click', async event => {
   const button = event.target.closest('button');
 
@@ -1366,6 +1397,10 @@ app.addEventListener('click', async event => {
     }catch{
       field.hidden=false;field.focus();field.select();status.textContent='Select and copy the summary below.';
     }
+    return;
+  }
+  if(button.hasAttribute('data-trend-point')){
+    selectTrend(button.closest('.lift-trend'),Number(button.dataset.trendPoint));
     return;
   }
   if (busy) return;

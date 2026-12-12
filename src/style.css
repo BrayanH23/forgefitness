@@ -677,3 +677,44 @@ body>#forge-rest-timer{position:fixed;bottom:calc(82px + env(safe-area-inset-bot
 .quick-workout .training-stage .focus-fields label { background:linear-gradient(155deg,#212721,#191c19 80%); }
 .quick-workout .training-stage:has(.stage-label) { position:relative; }
 .quick-workout .training-stage:has(.stage-label)::before { content:'';position:absolute;top:-1px;left:0;width:36px;height:1px;background:#9dcb6d;pointer-events:none; }
+
+/* A stable rest strip: the countdown changes state without reflowing the set. */
+#focus-rest #forge-rest-timer {
+  position:relative!important; padding:5px 10px; border-radius:14px; min-height:70px;
+  background:#1c281a; border-color:#445439;
+}
+#focus-rest #forge-rest-timer[data-rest-state=ready] { background:#181d17; border-color:#343d31; }
+#focus-rest .rest-main { min-height:58px; gap:9px; padding-right:62px; }
+#focus-rest .rest-gauge { flex-basis:57px; }
+#focus-rest .rest-gauge #forge-rest-time { font-size:.96rem; }
+#focus-rest [data-rest-state=ready] .rest-gauge #forge-rest-time { color:var(--accent);font-size:1.16rem; }
+#focus-rest .rest-next { margin-top:3px; }
+#focus-rest .rest-settings { border:0; }
+#focus-rest .rest-settings summary {
+  position:absolute; top:11px; right:9px; display:grid; place-items:center; list-style:none; min-width:54px; min-height:44px;
+  border-radius:8px; padding:2px; background:#293525; color:#d8e7d2; font-weight:650; font-size:.72rem;
+}
+#focus-rest .rest-settings summary::-webkit-details-marker { display:none; }
+#focus-rest [data-has-rest=false] .rest-settings { display:none; }
+#focus-rest .rest-settings[open] { padding-top:5px; }
+.quick-workout .workout-dock .workout-undo { flex:0 0 59px; padding-inline:4px; }
+.quick-workout .workout-dock .workout-undo:disabled { opacity:.4; }
+
+/* Larger invisible hit areas keep the chart readable and the points touchable. */
+.trend-body { display:grid; gap:10px; padding-top:9px; font-size:.85rem; }
+.trend-plot { position:relative; display:grid; grid-template-columns:repeat(var(--trend-count),minmax(0,1fr)); min-height:104px; border:1px solid #354331; border-radius:12px; background:#171d16; }
+.trend-plot svg { position:absolute; inset:0; width:100%; height:100%; fill:none; pointer-events:none; }
+.trend-plot svg path { stroke:#343d31; vector-effect:non-scaling-stroke; }
+.trend-plot polyline { stroke:#a4cc75; stroke-width:2; vector-effect:non-scaling-stroke; }
+.trend-plot button { position:relative; padding:0; background:transparent; min-width:0; width:100%; min-height:104px; }
+.trend-plot button span { position:absolute; width:10px; height:10px; border-radius:50%; background:#c8fa75; border:2px solid #1b2419; left:50%; top:var(--point-y); transform:translate(-50%,-50%); }
+.trend-plot button[aria-pressed=true] span { width:14px; height:14px; box-shadow:0 0 0 3px #a8d47680; }
+.trend-plot button:focus-visible { outline-offset:-3px; }
+.trend-caption { font-size:.75rem; }
+.card label.trend-selector { display:grid; gap:4px; }
+.trend-selector select { width:100%; padding-inline:8px; }
+.trend-readout { background:#1c211b; border-radius:13px; padding:10px 12px; }
+.trend-session-date { color:#d1e3c9; font-weight:650; }
+.trend-set-list { list-style:none; padding:0; margin:6px 0 0; }
+.trend-set-list li { display:flex; justify-content:space-between; gap:8px; padding:4px 0; border-top:1px solid #373e35; }
+.trend-set-list span { color:var(--muted); }
