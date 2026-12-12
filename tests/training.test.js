@@ -58,9 +58,24 @@ test('rest survives time passage, pause, resume, adjustment, expiry and skip',as
  const paused=changeRestState(timer,'pause',61000);
  assert.equal(restMs(paused,85000),60000);
  const resumed=changeRestState(paused,'pause',85000);
- assert.deepEqual(resumed,{endsAt:145000});
+ assert.deepEqual(resumed,{endsAt:145000,durationMs:120000});
  const more=changeRestState(resumed,'plus',90000);
  assert.equal(restMs(more,90000),70000);
  assert.equal(restMs(more,999999),0);
  assert.equal(changeRestState(more,'skip',90000),null);
+});
+
+test('rest ring uses a stable scale across reload, pause and adjustments',async()=>{
+ const {startRest,restFraction,changeRestState}=await import('../src/restTimer.js');
+ const initial=startRest(1000);
+ assert.equal(restFraction(initial,1000),1);
+ assert.equal(restFraction(initial,61000),.5);
+ const paused=changeRestState(initial,'pause',61000);
+ assert.equal(restFraction(JSON.parse(JSON.stringify(paused)),90000),.5);
+ assert.equal(restFraction({endsAt:121000},61000),.5);
+ const longer=changeRestState(initial,'plus',1000);
+ assert.equal(restFraction(longer,1000),1);
+ assert.equal(restFraction(longer,68500),.5);
+ assert.equal(restFraction(longer,136000),0);
+ assert.equal(restFraction(null),0);
 });

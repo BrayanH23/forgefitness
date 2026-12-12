@@ -534,3 +534,59 @@ body>#forge-rest-timer{position:fixed;bottom:calc(82px + env(safe-area-inset-bot
 .studio-plan-item .plan-reschedule summary { display:flex; justify-content:space-between; min-height:44px; padding:5px 2px; font-size:.84rem; color:var(--muted); }
 .studio-plan-item .plan-reschedule .week-move { margin-top:4px; }
 #backup-status:empty { display:none; }
+
+/* Motion is finite and tied to actions; nothing loops while the athlete waits. */
+:root { --studio-out:cubic-bezier(.2,.72,.24,1); }
+.studio-home .today-hero::before { display:none; }
+.studio-plate {
+  position:absolute; z-index:-1; pointer-events:none; width:clamp(190px,55%,294px); height:auto;
+  top:-16%; right:-6%; transform:rotate(-21deg); opacity:.93;
+}
+.plate-arc { stroke-dasharray:1; stroke-opacity:.55; }
+.studio-enter .studio-plate { animation:plate-seat 670ms var(--studio-out) both; }
+.studio-enter .plate-arc { animation:ink-in 790ms var(--studio-out) both; }
+.studio-enter .studio-hero-copy, .studio-enter .studio-page-heading,
+.studio-enter .progress-heading, .studio-enter .workout-status {
+  animation:studio-arrive 350ms var(--studio-out) both;
+}
+.studio-enter .studio-week { animation:studio-arrive 400ms var(--studio-out) 50ms both; }
+.studio-enter .nav-item.active svg { animation:nav-seat 330ms var(--studio-out); }
+.studio-home .today-hero .primary-button span { transition:transform 220ms var(--studio-out); }
+.studio-home .today-hero .primary-button:active span { transform:translateX(4px); }
+@media(hover:hover){
+  .studio-home .today-hero .primary-button:hover span { transform:translateX(4px); }
+  .studio-history-row:hover,.studio-link:hover,.studio-plan-item summary:hover { background:#ffffff07; }
+}
+.set-meter { display:grid; grid-auto-columns:minmax(0,1fr); grid-auto-flow:column; gap:clamp(2px,.7vw,4px); height:7px; }
+.set-meter span { border-radius:3px; background:var(--surface-raised); }
+.set-meter .is-logged { background:var(--accent); }
+.set-meter .set-milestone { animation:set-confirm 520ms var(--studio-out) both; }
+.set-feedback { position:absolute; top:-19px; right:clamp(17px,5vw,28px); border-radius:30px; padding:5px 9px; background:#26331e; color:var(--accent); font-size:.73rem; font-weight:720; pointer-events:none; animation:studio-arrive 280ms var(--studio-out) both; }
+.rest-gauge { position:relative; flex:0 0 63px; aspect-ratio:1; display:grid; place-items:center; }
+.rest-gauge svg { position:absolute; inset:0; width:100%; height:100%; fill:none; stroke-width:3; }
+.rest-ring-track { stroke:#424f3c; }
+.rest-ring-fill { stroke:var(--accent); stroke-linecap:round; stroke-dasharray:1; transition:stroke-dashoffset 240ms linear; }
+[data-rest-state=paused] .rest-ring-fill { stroke:#acb0aa; }
+[data-rest-state=ready] .rest-ring-fill { visibility:hidden; }
+[data-rest-state=ready] .rest-ring-track { stroke:#657c53; }
+#focus-rest #forge-rest-time,#forge-rest-timer .rest-gauge #forge-rest-time { position:relative; font-size:.95rem; margin:0; }
+.quick-workout #forge-rest-timer { padding:7px 10px; }
+.quick-workout #forge-rest-timer.rest-just-started { animation:studio-arrive 250ms var(--studio-out) both; }
+.rest-settings > summary { min-height:44px; padding-block:6px; }
+.workout-recap { position:relative; isolation:isolate; padding:clamp(18px,5vw,29px); background:radial-gradient(ellipse at 95% 8%,#344828,#1d261a 53%,#171b17 92%); }
+.recap-badge { width:68px; height:68px; display:grid; place-items:center; border-radius:50%; background:#bbeb8111; margin-bottom:5px; }
+.recap-badge svg { width:60px; height:60px; stroke:var(--accent); stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+.recap-badge .recap-outline { stroke-opacity:.42; }
+.studio-enter .recap-badge { animation:nav-seat 480ms var(--studio-out) both; }
+.studio-enter .recap-badge svg>* { stroke-dasharray:1; animation:ink-in 620ms var(--studio-out) both; }
+.studio-enter .recap-badge .recap-check { animation-delay:120ms; }
+.studio-enter .recap-lifts li { animation:studio-arrive 340ms var(--studio-out) calc(var(--motion-index,0) * 36ms) both; }
+@keyframes studio-arrive { from {opacity:.48;transform:translateY(7px)} to{opacity:1;transform:translateY(0)} }
+@keyframes plate-seat { from {opacity:.15;transform:translate(18px,-8px) rotate(-47deg)} to{opacity:.93;transform:rotate(-21deg)} }
+@keyframes ink-in { from {stroke-dashoffset:1} to{stroke-dashoffset:0} }
+@keyframes nav-seat { 0%{transform:scale(.9)} 55%{transform:scale(1.065)} 100%{transform:scale(1)} }
+@keyframes set-confirm { 0%{opacity:.68;transform:scaleY(.68)} 45%{opacity:1;transform:scaleY(1.4);box-shadow:0 0 9px #c8fa7580} 100%{transform:scaleY(1)} }
+@media(max-width:359px){
+ .studio-plate{right:-13%;top:-11%}
+ .set-meter{gap:2px}
+}

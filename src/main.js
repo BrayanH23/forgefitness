@@ -333,6 +333,44 @@ function coachCard(weekly=false){
  const advice=buildCoach({history,recovery,cardio,physique,workout:getToday().workout});
  return `<section class="section"><details class="card"><summary style="color:var(--accent)">STRYVEX Coach · ${weekly?'Weekly review':safeNote(advice.title)}</summary><div class="stack" style="margin-top:14px">${weekly?`<p>Strength: ${advice.weekly.strength}/5 · Cardio: ${advice.weekly.cardio}/3</p><p>Recovery: ${advice.weekly.recovery} check-ins</p><p>${safeNote(advice.weekly.weight)}</p><label>Summary period<select id="review-period" style="width:100%;padding:10px;background:var(--surface-raised);color:inherit"><option value="current">This week</option><option value="previous">Last completed week</option></select></label><button class="secondary-button" data-action="copy-weekly-review">Copy weekly summary</button><p id="review-copy-status" class="muted" role="status"></p><p class="muted" style="font-size:12px">Paste into ChatGPT for recommendations. No photos or automatic sharing.</p><textarea id="review-copy-fallback" hidden readonly style="width:100%;min-height:160px"></textarea>`:coachHighlights(advice).map(p=>'<p>'+safeNote(p)+'</p>').join('')}<p class="muted" style="font-size:12px">Advisory only · No automatic changes</p></div></details></section>`;
 }
+// Decorative and local: the plate never affects layout or input targets.
+function studioPlate(){
+  return `<svg class="studio-plate" viewBox="0 0 248 248" fill="none" aria-hidden="true" focusable="false">
+    <defs><radialGradient id="plate-metal"><stop stop-color="#536b40" stop-opacity=".29"/><stop offset=".77" stop-color="#32442b" stop-opacity=".46"/><stop offset="1" stop-color="#93b875" stop-opacity=".15"/></radialGradient></defs>
+    <circle cx="124" cy="124" r="113" fill="url(#plate-metal)" stroke="#a7cc84" stroke-opacity=".27"/>
+    <circle cx="124" cy="124" r="104" stroke="#a7cc84" stroke-opacity=".19"/>
+    <circle cx="124" cy="124" r="91" stroke="#c8fa75" stroke-opacity=".13" stroke-dasharray="1 5"/>
+    <g class="plate-grips" stroke="#a2c882" stroke-opacity=".31" stroke-width="2">
+      <path d="M96 58a72 72 0 0 1 56 0l-8 17a53 53 0 0 0-40 0z"/>
+      <path d="M96 58a72 72 0 0 1 56 0l-8 17a53 53 0 0 0-40 0z" transform="rotate(120 124 124)"/>
+      <path d="M96 58a72 72 0 0 1 56 0l-8 17a53 53 0 0 0-40 0z" transform="rotate(240 124 124)"/>
+    </g>
+    <circle cx="124" cy="124" r="27" stroke="#bfdba5" stroke-opacity=".33"/>
+    <circle cx="124" cy="124" r="18" fill="#141d14" stroke="#b0ca99" stroke-opacity=".28"/>
+    <path class="plate-arc" d="M124 11a113 113 0 0 1 113 113" pathLength="1" stroke="#c8fa75" stroke-width="1.65" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function setMeter({completed,total,percentage}){
+  if(total<1||total>32)return progressBar(percentage);
+  return `<div class="set-meter" role="progressbar" aria-label="Sets logged" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${completed}">${Array.from({length:total},(_,i)=>`<span class="${i<completed?'is-logged':''}" aria-hidden="true"></span>`).join('')}</div>`;
+}
+
+let setFeedbackTimer;
+function confirmSetSaved(){
+  const status=document.querySelector('#set-live-status');
+  if(status) status.textContent='Set saved.';
+  const dock=app.querySelector('.workout-dock');
+  if(!dock)return;
+  app.querySelector('#forge-rest-timer')?.classList.add('rest-just-started');
+  const note=document.createElement('span');note.className='set-feedback';note.setAttribute('aria-hidden','true');
+  note.textContent='✓ Set saved';dock.append(note);
+  const ticks=app.querySelectorAll('.set-meter .is-logged');
+  ticks[ticks.length-1]?.classList.add('set-milestone');
+  clearTimeout(setFeedbackTimer);
+  setFeedbackTimer=setTimeout(()=>{note.remove();if(status)status.textContent='';},1600);
+}
+
 function renderDashboard() {
   const { date, dayIndex, workout } = getToday();
   const active = getCurrentWorkout();
@@ -352,6 +390,7 @@ function renderDashboard() {
     <div class="studio-home">
       <section class="studio-today" aria-labelledby="today-title">
         <div class="today-hero">
+          ${studioPlate()}
           <div class="today-date"><span>Today</span><span>${formatDate(date)}</span></div>
           <div class="studio-hero-copy">
             <p class="eyebrow accent">${mode}</p>
@@ -890,7 +929,7 @@ function renderActiveWorkout(session) {
         <div><p class="eyebrow accent">In progress</p><h1 id="workout-title">${safeNote(session.name)} Day</h1></div>
         <span class="workout-clock" id="workout-duration" aria-label="Elapsed workout time">${formatDuration(session.startedAt)}</span>
       </div>
-      <div class="row workout-total"><span>${progress.completed}/${progress.total} sets</span>${progressBar(progress.percentage)}</div>
+      <div class="row workout-total"><span>${progress.completed}/${progress.total} sets</span>${setMeter(progress)}</div>
     </section>
     ${showAllSets?'':renderFocusSet(session)}
     ${showAllSets&&undo?`<div class="set-undo row between"><span>Set saved</span>${undo}</div>`:''}
@@ -932,6 +971,12 @@ function renderWorkoutRecap(session){
  app.innerHTML=`
   ${header()}
   <section class="today-hero workout-recap" aria-labelledby="recap-title">
+   <div class="recap-badge" aria-hidden="true">
+     <svg viewBox="0 0 64 64" fill="none" focusable="false">
+       <circle class="recap-outline" cx="32" cy="32" r="28" pathLength="1"/>
+       <path class="recap-check" d="M20 32l8 8 16-17" pathLength="1"/>
+     </svg>
+   </div>
    <p class="eyebrow accent">Saved on this device</p>
    <h1 id="recap-title" tabindex="-1">Workout saved</h1>
    <p class="muted">${safeNote(session.name)} Day · ${formatDuration(session.startedAt,session.completedAt)}</p>
@@ -942,9 +987,9 @@ function renderWorkoutRecap(session){
   </section>
   <section class="section recap-lifts" aria-label="Exercises logged">
    <h2>Exercise recap</h2>
-   <ul>${session.exercises.map(e=>{
+   <ul>${session.exercises.map((e,i)=>{
     const done=e.logs.filter(s=>s.completed).length;
-    return `<li><span>${safeNote(e.name)}</span><span class="${done===e.logs.length?'accent':'muted'}">${done}/${e.logs.length} sets</span></li>`;
+    return `<li style="--motion-index:${Math.min(i,5)}"><span>${safeNote(e.name)}</span><span class="${done===e.logs.length?'accent':'muted'}">${done}/${e.logs.length} sets</span></li>`;
    }).join('')}</ul>
   </section>
   ${navigation('workout')}`;
@@ -1179,8 +1224,10 @@ function renderProfile() {
 function render(page = currentPage, scroll = true) {
   const openPhysique = page==='physique'&&currentPage==='physique'
     ? [...app.querySelectorAll('details.progress-details[open][id]')].map(node=>node.id):[];
+  const entering=app.dataset.screen!==page;
   currentPage = page;
   app.dataset.screen = page;
+  app.classList.toggle('studio-enter',entering);
   app.classList.toggle('quick-workout',page==='workout'&&!!getCurrentWorkout()&&!showAllSets);
   app.classList.remove('is-resting');
 
@@ -1365,6 +1412,7 @@ app.addEventListener('click', async event => {
       await updateSet(exercise.id,index,result.changes);
       clearDrafts(session,exercise,index);
       render('workout',false);
+      confirmSetSaved();
       const destination=app.querySelector('#focus-heading')??app.querySelector('[data-action="finish"]');
       destination?.focus({preventScroll:true});
       return;
