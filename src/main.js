@@ -1,4 +1,5 @@
-import { mountRestTimer } from './restTimer.js';
+import { renderProgressSpotlight } from './progressSpotlight.js';
+import { mountRestTimer, restMs } from './restTimer.js';
 import { weekdays, defaultWeek, weekdayIndex, weekId, validWeek, shiftWorkout } from './trainingWeek.js';
 import { weeklySummary } from './weeklyReview.js';
 import { buildCoach, coachHighlights } from './coach.js';
@@ -60,6 +61,7 @@ let busy = false;
 let lastBackup = null;
 let scheduleSettings = new Map();
 let showAllSets = false;
+let progressSelection=null;
 const weekKey=()=> 'training-schedule:'+weekId();
 function thisWeek(){
  const saved=scheduleSettings.get(weekKey());
@@ -348,79 +350,23 @@ function renderDashboard() {
     )
   );
 
+  const mode=active?'In progress':alreadyDone?'Completed this week':workout?'Strength training':'Recovery day';
+  const name=active?active.name+' Day':workout?workout.name+' Day':'Rest Day';
+  const action=active?'Resume workout':workout&&!alreadyDone?'Start workout':'View training plan';
+  const actionAttr=active||!workout||alreadyDone?'data-page="workout"':`data-start="${safeNote(workout.id)}"`;
   app.innerHTML = `
-    ${header()}
-
-    <p class="date-heading muted">
-      ${formatDate(date)}
-    </p>
-
-    <h1 style="margin-top:8px">
-      Ready to train?
-    </h1>
-    ${recoveryCard()}
-    ${coachCard()}
-
-    <section class="section">
-      <h2 class="section-title">
-        ${active ? 'Active workout' : "Today's workout"}
-      </h2>
-
-      <div class="card stack workout-hero">
-        <p class="eyebrow accent">
-          ${active
-            ? 'In progress'
-            : workout
-              ? (alreadyDone?'Completed this week':'Strength training')
-              : 'Recovery'}
-        </p>
-
-        <h1>
-          ${active
-            ? active.name + ' Day'
-            : workout
-              ? workout.name + ' Day'
-              : 'Rest Day'}
-        </h1>
-
-        ${active ? `
-          <p class="muted">
-            ${progress.completed} of
-            ${progress.total} sets completed
-          </p>
-          ${progressBar(progress.percentage)}
-        ` : `
-          <p class="muted">
-            ${workout
-              ? workout.muscles
-              : 'Recover, recharge and prepare.'}
-          </p>
-
-          <div class="row between"
-            style="font-size:13px">
-            <span class="muted">
-              ${workout ? '45–60 min' : 'Active recovery'}
-            </span>
-            <span class="muted">
-              ${workout ? 'Dumbbells' : 'Optional cardio'}
-            </span>
-          </div>
-        `}
-
-        <button class="primary-button"
-          ${active
-            ? 'data-page="workout"'
-            : workout && !alreadyDone
-              ? `data-start="${workout.id}"`
-              : 'data-page="workout"'}>
-          ${active
-            ? 'Resume workout →'
-            : workout && !alreadyDone
-              ? 'Start workout →'
-              : 'View training plan →'}
-        </button>
+    <div class="today-brand">${header()}</div>
+    <section class="today-top" aria-labelledby="today-title">
+      <div class="today-date"><span>Today</span><span>${formatDate(date)}</span></div>
+      <div class="today-hero">
+        <p class="eyebrow accent">${mode}</p>
+        <h1 id="today-title">${safeNote(name)}</h1>
+        <p class="muted">${active?`${progress.completed} of ${progress.total} sets logged`:workout?safeNote(workout.muscles):'Take a break or keep it light.'}</p>
+        ${active?progressBar(progress.percentage):workout?`<p class="today-meta"><span>${workout.exercises.length} exercises</span><span>45–60 min</span><span>Dumbbells</span></p>`:''}
+        <button class="primary-button" ${actionAttr}>${action}<span aria-hidden="true"> →</span></button>
       </div>
     </section>
+    <div class="today-support" aria-label="Optional preparation">${recoveryCard()}${coachCard()}</div>
 
     ${cardioSummary()}
 
@@ -1000,7 +946,7 @@ function renderFocusSet(session){
   <p class="muted">How many more good reps could you have done on your last set of ${safeNote(effort.exercise.name)}?</p>
   <div class="effort-buttons">${[0,1,2,3,4,5].map(n=>`<button class="secondary-button" data-rir="${n}" aria-label="${n} reps left" aria-pressed="${effort.exercise.logs[effort.index].rir===n}">${n}</button>`).join('')}</div>
   ${effort.exercise.logs[effort.index].rir==null?'':'<button class="secondary-button" data-rir="clear">Clear effort</button>'}</details>`:'';
- if(!current)return `<section class="section card stack focus-card"><p class="accent">All sets logged</p>${effortMarkup}</section>`;
+ if(!current)return `<section class="focus-card stack all-logged"><p class="eyebrow accent">Session complete</p><h2 id="focus-heading" tabindex="-1">All sets logged</h2>${effortMarkup}</section>`;
  const {exercise,index}=current,draft=getDraft(session,exercise,index);
  const bodyweight=exercise.weightMode==='bodyweight',unit=exercise.unit==='seconds'?'Seconds':'Reps';
  const comparison=getPerformance(exercise,history,session.workoutId)[0];
@@ -1018,121 +964,51 @@ function renderFocusSet(session){
   <h2 id="focus-heading" tabindex="-1">${safeNote(exercise.name)}</h2>
   <p class="muted">${comparison?`Using ${safeNote(session.name)} · ${formatDate(comparison.date)}${previous?`<br>Last comparable set: ${bodyweight?'':previous.weight+' lb × '}${previous.reps} ${unit.toLowerCase()}`:'<br>This set was not logged that day.'}`:'No matching session yet. The coach starts with a baseline.'}</p>
   <p class="focus-target">Target: ${safeNote(hint)}</p>
-  <div id="focus-rest"></div>
   <div class="focus-entry stack">
-    <div class="focus-fields">${bodyweight?'':field('weight','Actual weight · '+weightLabel(exercise),draft.weight,'inputmode="decimal" min="0" max="52.5" step="any"')}${field('reps','Actual '+unit.toLowerCase(),draft.reps,'inputmode="numeric" min="1" step="1" required')}</div>
+    <div class="focus-fields">${bodyweight?'':field('weight',exercise.weightMode==='per-dumbbell'?'Actual weight (lb each)':exercise.weightMode==='per-side'?'Actual weight (lb per side)':'Actual weight (lb)',draft.weight,'inputmode="decimal" min="0" max="52.5" step="any"')}${field('reps','Actual '+unit.toLowerCase(),draft.reps,'inputmode="numeric" min="1" step="1" required')}</div>
     <div class="set-shortcuts">
     ${!bodyweight&&again?`<button class="secondary-button" data-action="same-set-weight">Use ${again.weight} lb again</button>`:''}
     ${previous&&(bodyweight||Number.isFinite(previous.weight))?'<button class="secondary-button" data-action="match-last-set">Match last time</button>':''}
     </div>
     <p class="focus-error" role="alert" hidden></p>
-    <button class="primary-button" data-focus-log>Log set &amp; rest</button>
   </div>
+  <div id="focus-rest" data-next="${safeNote(exercise.name)} · set ${index+1}"></div>
   ${effortMarkup}
  </section>`;
 }
 
 function renderActiveWorkout(session) {
-  const progress = getWorkoutProgress(session);
-
-  app.innerHTML = `
-    ${header()}
-
-    <p class="eyebrow accent">
-      Workout in progress
-    </p>
-
-    <h1 style="margin-top:8px">
-      ${safeNote(session.name)} Day
-    </h1>
-
-    ${showAllSets?'':renderFocusSet(session)}
-    ${session.undoSet?'<div class="set-undo row between" role="group" aria-label="Last saved set"><span>Set saved</span><button class="secondary-button" data-action="undo-set">Undo</button></div>':''}
-    <button class="secondary-button focus-toggle" data-action="toggle-workout-view">${showAllSets?'Back to current set':'View all sets & edit'}</button>
-    <section class="section">
-      <div class="card stack">
-        <div class="row between">
-          <span class="muted">
-            Workout progress
-          </span>
-          <strong class="accent">
-            ${progress.percentage}%
-          </strong>
-        </div>
-
-        ${progressBar(progress.percentage)}
-
-        <p class="muted" style="font-size:13px">
-          ${progress.completed} of
-          ${progress.total} sets completed
-        </p>
-
-        <div class="row between" style="
-  border-top:1px solid var(--border);
-  padding-top:14px;
-">
-  <div>
-    <p class="eyebrow muted">
-      Workout duration
-    </p>
-
-    <div id="workout-duration"
-      class="accent"
-      style="
-        font-size:28px;
-        font-weight:700;
-        margin-top:5px;
-        font-variant-numeric:tabular-nums;
-      ">
-      ${formatDuration(session.startedAt)}
-    </div>
-  </div>
-
-  <svg viewBox="0 0 24 24"
-    width="28"
-    height="28"
-    fill="none"
-    stroke="var(--accent)"
-    stroke-width="1.5"
-    stroke-linecap="round">
-    <circle cx="12" cy="12" r="9"/>
-    <path d="M12 7v5l3 2"/>
-  </svg>
-</div>
-
-<p class="accent" style="font-size:12px">
-  Saved on this device
-</p>
+  const progress=getWorkoutProgress(session),current=focusSet(session);
+  const undo=session.undoSet?'<button class="secondary-button workout-undo" data-action="undo-set">Undo<span class="sr-only"> last set</span></button>':'';
+  app.innerHTML=`
+    <div class="workout-brand">${header()}</div>
+    <section class="workout-status" aria-labelledby="workout-title">
+      <div class="row between">
+        <div><p class="eyebrow accent">In progress</p><h1 id="workout-title">${safeNote(session.name)} Day</h1></div>
+        <span class="workout-clock" id="workout-duration" aria-label="Elapsed workout time">${formatDuration(session.startedAt)}</span>
       </div>
+      <div class="row workout-total"><span>${progress.completed}/${progress.total} sets</span>${progressBar(progress.percentage)}</div>
     </section>
-
-    ${showAllSets?`<section class="section stack">
-      ${session.exercises.map(exercise =>renderExercise(exercise,session)).join('')}
-    </section>`:''}
-
-    <section class="section stack">
-      <button class="secondary-button" data-custom="workout-note">Edit workout note</button>
-      ${session.notes ? `<p style="white-space:pre-wrap;overflow-wrap:anywhere">${safeNote(session.notes)}</p>` : ""}
-      <button class="primary-button"
-        data-action="finish">
-        Finish workout
-      </button>
-
-      <button class="secondary-button"
-        data-page="home">
-        Save & return home
-      </button>
-
-      <button data-action="discard"
-        style="
-          background:transparent;
-          color:var(--danger);
-          font-size:13px;
-        ">
-        Discard workout
-      </button>
-    </section>
-
+    ${showAllSets?'':renderFocusSet(session)}
+    ${showAllSets&&undo?`<div class="set-undo row between"><span>Set saved</span>${undo}</div>`:''}
+    <button class="secondary-button focus-toggle" data-action="toggle-workout-view">${showAllSets?'Back to current set':'View all sets & edit'}</button>
+    ${showAllSets?`<section class="section stack">${session.exercises.map(exercise=>renderExercise(exercise,session)).join('')}</section>`:''}
+    <details class="session-options">
+      <summary>Workout options</summary>
+      <div class="stack">
+        <button class="secondary-button" data-custom="workout-note">Edit workout note</button>
+        ${session.notes?`<p class="workout-note">${safeNote(session.notes)}</p>`:''}
+        ${(showAllSets||current)&&progress.completed?`<button class="secondary-button" data-action="finish">Finish workout</button>`:''}
+        <button class="secondary-button" data-page="home">Save &amp; return home</button>
+        <button class="workout-discard" data-action="discard">Discard workout</button>
+      </div>
+    </details>
+    ${showAllSets?'':`<div class="workout-dock" role="group" aria-label="Set actions">
+      ${undo}
+      ${current?`<button class="primary-button workout-dock-log" data-focus-log>Log set &amp; rest</button>
+        <button class="primary-button workout-dock-rest" data-action="workout-skip-rest">Skip rest</button>`:
+        '<button class="primary-button" data-action="finish">Finish workout</button>'}
+    </div>`}
     ${navigation('workout')}
   `;
 }
@@ -1383,10 +1259,10 @@ function renderProgress() {
   }).join('');
   app.innerHTML = `
     ${header()}
-    <section class="section">${recoveryTrends()}</section>
-    ${coachCard(true)}
-    ${cardioSummary()}
-    <h1>Your progress</h1>
+    <div class="progress-heading"><p class="eyebrow accent">Training log</p><h1>Your progress</h1></div>
+    ${renderProgressSpotlight(history,progressSelection)}
+    <details class="progress-details">
+      <summary>Training stats &amp; trends</summary>
     <section class="section stack">
       <div class="stats-grid">
         ${statCard('Total workouts', history.length)}
@@ -1408,10 +1284,17 @@ function renderProgress() {
       <h2 class="section-title">Exercise performance</h2>
       ${exerciseCards || '<div class="card muted">Complete a workout to establish your baseline.</div>'}
     </section>
+    </details>
     <section class="section">
       <h2 class="section-title">Workout history</h2>
       <div class="stack">${history.length ? history.map(historyCard).join('') : '<div class="card muted">No completed workouts yet.</div>'}</div>
     </section>
+    <details class="progress-details">
+      <summary>Recovery, coach &amp; cardio</summary>
+      <section class="section">${recoveryTrends()}</section>
+      ${coachCard(true)}
+      ${cardioSummary()}
+    </details>
     ${navigation('progress')}
   `;
 }
@@ -1532,6 +1415,8 @@ function renderProfile() {
 
 function render(page = currentPage, scroll = true) {
   currentPage = page;
+  app.classList.toggle('quick-workout',page==='workout'&&!!getCurrentWorkout()&&!showAllSets);
+  app.classList.remove('is-resting');
 
   switch (page) {
     case 'physique':
@@ -1566,7 +1451,14 @@ async function refreshAfterConflict(error){
 async function handleRestAction(action){
  if(busy)return;
  busy=true;
- try{await changeWorkoutRest(action);render('workout',false);}
+ try{
+  const open=app.querySelector('.rest-settings')?.open;
+  await changeWorkoutRest(action);render('workout',false);
+  if(open){
+   const settings=app.querySelector('.rest-settings');
+   if(settings){settings.open=true;(settings.querySelector(`[data-rest="${action}"]:not(:disabled)`)??settings.querySelector('summary'))?.focus({preventScroll:true});}
+  }
+ }
  catch(error){await refreshAfterConflict(error);render('workout',false);showError(error);}
  finally{busy=false;}
 }
@@ -1592,6 +1484,10 @@ app.addEventListener('input',event=>{
 app.addEventListener('change',event=>{
  const input=event.target;
  if(input.id==='physique-date'){physiqueDate=input.value||dayKey();render('physique',false);}
+ if(input.matches('[data-progress-exercise]')){
+  progressSelection=input.value;render('progress',false);
+  app.querySelector('[data-progress-exercise]')?.focus({preventScroll:true});
+ }
 });
 
 app.addEventListener('click', async event => {
@@ -1640,10 +1536,14 @@ app.addEventListener('click', async event => {
       entry.querySelector('.focus-error').hidden=true;
       return;
     }
+    if(button.dataset.action==='workout-skip-rest'){
+      await changeWorkoutRest('skip');render('workout',false);
+      app.querySelector('#focus-heading')?.focus({preventScroll:true});return;
+    }
     if(button.hasAttribute('data-focus-log')){
       const session=getCurrentWorkout(),current=focusSet(session);
-      if(!current)return;
-      const {exercise,index}=current,section=button.closest('.focus-card');
+      if(!current||restMs(session.rest)>0)return;
+      const {exercise,index}=current,section=app.querySelector('.focus-card');
       const result=actualEntry(section,exercise),error=section.querySelector('.focus-error');
       if(!result.changes){
         error.textContent=result.message;error.hidden=false;result.invalid?.focus();return;

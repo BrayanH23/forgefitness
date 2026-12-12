@@ -18,27 +18,30 @@ let panel=null,mount=null,rest=null,interval=null,status='';
 function paint(){
  if(!panel)return;
  const seconds=Math.ceil(restMs(rest)/1000),ready=seconds===0,paused=Number.isFinite(rest.pausedMs);
- mount?.toggleAttribute('data-resting',!ready);
+ mount?.closest('#app')?.classList.toggle('is-resting',!ready);
  const text=ready?'Ready for your next set':paused?'Rest paused':'Rest timer';
  if(status!==text){panel.querySelector('[role=status]').textContent=text;status=text;}
  panel.querySelector('#forge-rest-time').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
  panel.querySelector('[data-rest="pause"]').textContent=paused?'Resume':'Pause';
  panel.querySelector('[data-rest="pause"]').disabled=ready;
- panel.querySelector('[data-rest="skip"]').textContent=ready?'Dismiss':'Skip rest';
+ const skip=panel.querySelector('[data-rest="skip"]');
+ if(skip)skip.textContent=ready?'Dismiss':'Skip rest';
 }
 export function mountRestTimer(node=null,next=null,onAction=null,show=false){
  clearInterval(interval);panel?.remove();
- mount?.removeAttribute('data-resting');
+ mount?.closest('#app')?.classList.remove('is-resting');
  panel=null;mount=node;rest=next;status='';
  if(!show||!rest)return;
  panel=document.createElement('aside');panel.id='forge-rest-timer';panel.setAttribute('aria-label','Rest timer');
- panel.innerHTML=`<p class="eyebrow accent" role="status"></p><div id="forge-rest-time" aria-label="Time left"></div>
-  <div class="rest-controls">
+ const controls=`<div class="rest-controls">
    <button class="secondary-button" data-rest="minus" aria-label="Subtract 15 seconds">−15s</button>
    <button class="secondary-button" data-rest="pause">Pause</button>
    <button class="secondary-button" data-rest="plus" aria-label="Add 15 seconds">+15s</button>
-   <button class="secondary-button" data-rest="skip">Skip rest</button>
   </div>`;
+ panel.innerHTML=`<div class="rest-main"><div><p class="eyebrow accent" role="status"></p><p class="rest-next"></p></div><div id="forge-rest-time" aria-label="Time left"></div></div>`+
+  (mount?`<details class="rest-settings"><summary>Adjust timer</summary>${controls}</details>`:
+   `${controls}<button class="secondary-button rest-dismiss" data-rest="skip">Skip rest</button>`);
+ if(mount)panel.querySelector('.rest-next').textContent='Next: '+mount.dataset.next;
  panel.addEventListener('click',event=>{
   const action=event.target.closest('button')?.dataset.rest;
   if(action){event.stopPropagation();onAction?.(action);}

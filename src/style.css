@@ -307,7 +307,6 @@ input[type=number] { font-variant-numeric:tabular-nums; }
 .focus-toggle{width:100%;margin-top:5px}
 #focus-rest:empty{display:none}
 #focus-rest #forge-rest-timer{position:static!important;margin:0!important;max-width:none!important;box-shadow:none!important}
-#focus-rest[data-resting] + .focus-entry{display:none}
 .focus-effort summary{cursor:pointer;color:var(--accent);padding:10px 0;min-height:44px}
 .effort-buttons{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:9px 0}
 .effort-buttons button{min-height:44px;padding:4px}
@@ -319,10 +318,83 @@ body>#forge-rest-timer{position:fixed;bottom:calc(82px + env(safe-area-inset-bot
 #forge-rest-time{font-size:2rem;font-weight:750;font-variant-numeric:tabular-nums;margin:4px 0 9px}
 .rest-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .rest-controls button{min-height:44px;padding:7px}
-.rest-controls button:last-child{grid-column:1/-1}
 .set-undo{margin:9px 0;padding:4px 8px 4px 12px;border:1px solid var(--border);border-radius:12px;color:var(--accent);font-size:.84rem}
 .set-undo button{min-height:44px}
 .focus-error{color:var(--danger);font-size:.83rem}
 .set-shortcuts{display:flex;flex-wrap:wrap;gap:6px}
 .set-shortcuts:empty{display:none}
 .set-shortcuts button{min-height:44px;flex:1 1 110px;padding-inline:8px}
+
+/* Today, focused training, and progress use the same quiet surface hierarchy. */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.today-brand .header,.workout-brand .header{margin-bottom:15px}
+.today-brand .brand,.workout-brand .brand{font-size:22px;letter-spacing:-.65px}
+.today-date{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:.8rem;margin-bottom:9px}
+.today-date>span:first-child{color:var(--text);font-weight:650}
+.today-hero{display:grid;gap:8px;border:1px solid #39442d;border-radius:21px;padding:16px;background:linear-gradient(140deg,#20291a,#171a16 60%,var(--surface))}
+.today-hero h1{font-size:clamp(2rem,8vw,2.7rem);letter-spacing:-.055em;line-height:1.04}
+.today-hero .muted{color:#adb3a8;font-size:.9rem}
+.today-meta{display:flex;flex-wrap:wrap;gap:4px 8px;font-size:.77rem;color:#b5bcae}
+.today-meta span+span::before{content:'·';margin-right:8px;color:#83917a}
+.today-hero .primary-button{margin-top:4px}
+.today-support{margin-top:12px}
+.today-support .section{margin-top:0}
+.today-support .card{padding:3px 0;border:0;border-bottom:1px solid var(--border);border-radius:0;background:transparent}
+.today-support summary{min-height:44px;padding:11px 2px;cursor:pointer;font-size:.89rem}
+.today-support details[open]{padding-bottom:12px}
+
+#app.quick-workout{padding-bottom:calc(175px + env(safe-area-inset-bottom))}
+.workout-status{display:grid;gap:8px;margin-bottom:14px}
+.workout-status h1{font-size:clamp(1.55rem,6vw,2rem);line-height:1.13}
+.workout-clock{color:var(--muted);font-variant-numeric:tabular-nums;font-weight:650;font-size:.9rem}
+.workout-total{font-size:.76rem;color:var(--muted)}
+.workout-total>span{white-space:nowrap}
+.workout-total>div{flex:1}
+.quick-workout .focus-card{margin:0;padding:14px;gap:8px;border:1px solid var(--border);border-radius:18px;background:var(--surface)}
+.quick-workout .focus-card>p:not(.eyebrow){font-size:.82rem;line-height:1.4}
+.quick-workout .focus-card h2{font-size:clamp(1.17rem,4.7vw,1.55rem);line-height:1.18;overflow-wrap:anywhere}
+.quick-workout .focus-entry{gap:7px}
+.quick-workout .focus-fields{align-items:end}
+.quick-workout .focus-fields input{min-height:44px}
+.quick-workout .set-shortcuts button{font-size:.79rem}
+.quick-workout .focus-toggle{margin-top:9px}
+.session-options{margin-top:8px;border-bottom:1px solid var(--border);padding-bottom:5px}
+.session-options summary{min-height:44px;padding:11px 2px;color:var(--muted);cursor:pointer;font-size:.86rem}
+.session-options .stack{gap:8px;padding:4px 0 8px}
+.workout-note{white-space:pre-wrap;overflow-wrap:anywhere}
+.workout-discard{background:transparent;color:var(--danger)}
+.workout-dock{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(69px + env(safe-area-inset-bottom));z-index:95;display:flex;align-items:center;gap:8px;width:min(100%,480px);padding:9px 20px;background:var(--bg);border-top:1px solid var(--border)}
+.workout-dock .primary-button{min-height:50px;padding:12px 10px;flex:1}
+.workout-undo{min-height:50px;flex:none;padding:8px 13px}
+.workout-dock-rest,#app.is-resting .workout-dock-log{display:none}
+#app.is-resting .workout-dock-rest{display:block}
+.quick-workout #forge-rest-timer{padding:8px 10px;background:#1b2118;border-radius:12px}
+.rest-main{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rest-main .eyebrow{font-size:.67rem;letter-spacing:.07em}
+.rest-next{font-size:.73rem;color:var(--muted);line-height:1.25}
+#focus-rest #forge-rest-time{font-size:1.45rem;margin:0;white-space:nowrap}
+.rest-settings summary{min-height:44px;padding:11px 0 7px;color:var(--muted);font-size:.8rem;cursor:pointer}
+.rest-dismiss{margin-top:7px;width:100%}
+.all-logged{min-height:108px;justify-content:center}
+@media(max-width:360px){
+ .workout-dock{padding-inline:14px}
+ .workout-dock .workout-undo{padding-inline:9px}
+}
+@media(max-height:560px) and (orientation:landscape){
+ #app.quick-workout{padding-bottom:calc(155px + env(safe-area-inset-bottom))}
+}
+
+.progress-heading{margin-bottom:14px}
+.progress-heading h1{line-height:1.13;margin-top:4px}
+.progress-spotlight{display:grid;gap:7px;border-color:#39442d;background:linear-gradient(150deg,#20291a,var(--surface) 68%)}
+.progress-spotlight .primary-button{margin-top:5px}
+.progress-picker{display:grid;gap:5px;font-size:.79rem;font-weight:650;color:#bac2b7}
+.progress-picker select{width:100%;min-width:0;min-height:44px;padding:8px 10px;border:1px solid #465140;background:#161b14;color:var(--text);border-radius:10px;font-size:16px}
+.progress-picker select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.progress-metric{font-size:clamp(1.85rem,7.4vw,2.55rem);font-weight:750;line-height:1.15;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+.progress-delta{font-size:.91rem;font-weight:650;line-height:1.32}
+.progress-delta[data-improved]{color:var(--accent)}
+.progress-context{font-size:.79rem;line-height:1.33;color:#a7afa4}
+.progress-details{margin-top:14px;border-block-start:1px solid var(--border)}
+.progress-details>summary{min-height:44px;padding:11px 2px;color:var(--muted);cursor:pointer;font-size:.9rem;font-weight:625}
+.progress-details>.section:first-of-type{margin-top:8px}
