@@ -11,6 +11,7 @@ import { program, exercises } from './program.js';
 
 import {
   getRecommendation,
+  getPerformance,
 } from './progression.js';
 
 import {
@@ -37,6 +38,8 @@ import {
   getCurrentWorkout,
   startWorkout,
   updateSet,
+  undoLastSet,
+  changeWorkoutRest,
   getWorkoutProgress,
   finishWorkout,
   discardWorkout,
@@ -790,7 +793,8 @@ function renderExercise(exercise, workoutId) {
   const unit =
     exercise.unit === 'seconds' ? 'SEC' : 'REPS';
 
-  const previous = exercise.previous?.sets || [];
+  const comparison=getPerformance(exercise,history,workoutId)[0];
+  const previous=comparison?.sets??[];
 
   return `
     <div class="card stack exercise-card"
@@ -832,12 +836,12 @@ function renderExercise(exercise, workoutId) {
         color:var(--muted);
       ">
         ${previous.length
-          ? 'Last: ' + previous.map(set =>
+          ? 'Comparable session ('+formatDate(comparison.date)+'): ' + previous.map(set =>
               bodyweight
                 ? `${set.reps} ${exercise.unit}`
                 : `${set.weight} lb × ${set.reps}`
             ).join(' · ')
-          : 'First session — establish your baseline'}
+          : 'No matching session yet. Establish your baseline.'}
       </div>
 
             ${renderRecommendation(exercise, workoutId)}
@@ -961,9 +965,10 @@ function renderFocusSet(session){
  if(!current)return `<section class="section card stack focus-card"><p class="accent">All sets logged</p>${effortMarkup}</section>`;
  const {exercise,index}=current,set=exercise.logs[index];
  const bodyweight=exercise.weightMode==='bodyweight',unit=exercise.unit==='seconds'?'Seconds':'Reps';
- const previous=exercise.previous?.sets?.[index];
+ const comparison=getPerformance(exercise,history,session.workoutId)[0];
+ const previous=comparison?.sets.find(s=>s.index===index);
  const advice=getRecommendation(exercise,history,session.workoutId);
- const field=(name,label,value,options)=>`<label>${label}<input type="number" data-field="${name}" data-exercise="${safeNote(exercise.id)}" data-index="${index}" value="${value??''}" ${options}></label>`;
+ const field=(name,label,value,options)=>`<label>${label}<input type="number" data-actual="${name}" value="${value??''}" ${options}></label>`;
  const check=recovery.find(x=>x.date===dayKey());
  const cautious=check&&(check.sleep<6||check.energy<=2||check.quality<=2||check.stress>=4);
  const hint=cautious?'Your recovery check-in suggests taking it easier today.':advice.plan?.[index]!=null
@@ -972,11 +977,13 @@ function renderFocusSet(session){
  return `<section class="section card stack focus-card" aria-label="Current set">
   <p class="eyebrow accent">Set ${index+1} of ${exercise.logs.length}</p>
   <h2 id="focus-heading" tabindex="-1">${safeNote(exercise.name)}</h2>
-  <p class="muted">${previous?`Last time, set ${index+1}: ${bodyweight?'':previous.weight+' lb × '}${previous.reps} ${unit.toLowerCase()}`:'No saved result for this set yet.'}</p>
-  <p class="focus-target">${safeNote(hint)}</p>
+  <p class="muted">${comparison?`Using ${safeNote(session.name)} · ${formatDate(comparison.date)}${previous?`<br>Last comparable set: ${bodyweight?'':previous.weight+' lb × '}${previous.reps} ${unit.toLowerCase()}`:'<br>This set was not logged that day.'}`:'No matching session yet. The coach starts with a baseline.'}</p>
+  <p class="focus-target">Target: ${safeNote(hint)}</p>
   <div id="focus-rest"></div>
   <div class="focus-entry stack">
-    <div class="focus-fields">${bodyweight?'':field('weight',weightLabel(exercise),set.weight,'inputmode="decimal" min="0" max="52.5" step="any"')}${field('reps',unit,set.reps,'inputmode="numeric" min="1" step="1"')}</div>
+    <div class="focus-fields">${bodyweight?'':field('weight',weightLabel(exercise),set.weight,'inputmode="decimal" min="0" max="52.5" step="any"')}${field('reps','Actual '+unit.toLowerCase(),null,'inputmode="numeric" min="1" step="1" required')}</div>
+    ${previous&&(bodyweight||Number.isFinite(previous.weight))?'<button class="secondary-button" data-action="match-last-set">Match last time</button>':''}
+    <p class="focus-error" role="alert" hidden></p>
     <button class="primary-button" data-focus-log>Log set &amp; rest</button>
   </div>
   ${effortMarkup}
@@ -998,6 +1005,7 @@ function renderActiveWorkout(session) {
     </h1>
 
     ${showAllSets?'':renderFocusSet(session)}
+    ${session.undoSet?'<div class="set-undo row between" role="group" aria-label="Last saved set"><span>Set saved</span><button class="secondary-button" data-action="undo-set">Undo</button></div>':''}
     <button class="secondary-button focus-toggle" data-action="toggle-workout-view">${showAllSets?'Back to current set':'View all sets & edit'}</button>
     <section class="section">
       <div class="card stack">
@@ -1501,8 +1509,21 @@ function render(page = currentPage, scroll = true) {
       renderDashboard();
   }
 
-  mountRestTimer(app.querySelector('#focus-rest'));
+  mountRestTimer(app.querySelector('#focus-rest'),getCurrentWorkout()?.rest,handleRestAction,page==='workout');
   if (scroll) window.scrollTo(0, 0);
+}
+
+async function refreshAfterConflict(error){
+ if(error?.code!=='stale-workout')return;
+ await loadWorkout();
+ history=await getCompletedSessions();
+}
+async function handleRestAction(action){
+ if(busy)return;
+ busy=true;
+ try{await changeWorkoutRest(action);render('workout',false);}
+ catch(error){await refreshAfterConflict(error);render('workout',false);showError(error);}
+ finally{busy=false;}
 }
 
 function showError(error) {
@@ -1534,7 +1555,8 @@ app.addEventListener('change', event => {
         [field]: value,
       })
     )
-    .catch(error => {
+    .catch(async error => {
+      await refreshAfterConflict(error);
       showError(error);
       render(currentPage, false);
       throw error;
@@ -1571,13 +1593,38 @@ app.addEventListener('click', async event => {
     if(button.dataset.action==='toggle-workout-view'){
       showAllSets=!showAllSets;render('workout');return;
     }
+    if(button.dataset.action==='undo-set'){
+      await undoLastSet();render('workout',false);
+      app.querySelector('#focus-heading')?.focus({preventScroll:true});
+      return;
+    }
+    if(button.dataset.action==='match-last-set'){
+      const session=getCurrentWorkout(),current=focusSet(session);
+      if(!current)return;
+      const {exercise,index}=current;
+      const prior=getPerformance(exercise,history,session.workoutId)[0]?.sets.find(s=>s.index===index);
+      if(!prior)return;
+      const entry=button.closest('.focus-entry'),weight=entry.querySelector('[data-actual="weight"]');
+      if(weight&&Number.isFinite(prior.weight))weight.value=prior.weight;
+      entry.querySelector('[data-actual="reps"]').value=prior.reps;
+      entry.querySelector('.focus-error').hidden=true;
+      return;
+    }
     if(button.hasAttribute('data-focus-log')){
       const session=getCurrentWorkout(),current=focusSet(session);
       if(!current)return;
       const {exercise,index}=current;
       const section=button.closest('.focus-card');
-      const weight=section.querySelector('[data-field="weight"]');
-      const reps=section.querySelector('[data-field="reps"]');
+      const weight=section.querySelector('[data-actual="weight"]');
+      const reps=section.querySelector('[data-actual="reps"]');
+      const error=section.querySelector('.focus-error');
+      if(!reps.value||!reps.validity.valid||(weight&&(!weight.value||!weight.validity.valid))){
+        const needsReps=!reps.value||!reps.validity.valid;
+        error.textContent=needsReps?'Enter the actual '+(exercise.unit==='seconds'?'seconds':'reps')+' before logging.':'Enter the weight you used, between 0 and 52.5 lb.';
+        error.hidden=false;
+        (needsReps?reps:weight).focus();
+        return;
+      }
       await updateSet(exercise.id,index,{...(weight?{weight:weight.value}:{}),reps:reps.value,completed:true});
       render('workout',false);
       const destination=app.querySelector('#focus-heading')??app.querySelector('[data-action="finish"]');
@@ -1897,6 +1944,7 @@ return;
       render('workout');
     }
   } catch (error) {
+    await refreshAfterConflict(error);
     showError(error);
     pendingEdits = Promise.resolve();
     render(currentPage, false);

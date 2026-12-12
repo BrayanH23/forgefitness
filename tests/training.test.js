@@ -23,7 +23,7 @@ test('moving workouts respects completed, active, date and end-of-week constrain
 });
 const exercise={...exercises.flatPress,sets:3};
 const record=(reps,weight=45,rir=null)=>({workoutId:'push',status:'completed',completedAt:'2026-12-09T12:00:00Z',
- exercises:[{id:exercise.id,logs:reps.map((r,i)=>({completed:true,reps:r,weight,...(i===reps.length-1&&rir!=null?{rir}:{})}))}]});
+ exercises:[{...exercise,logs:reps.map((r,i)=>({completed:true,reps:r,weight,...(i===reps.length-1&&rir!=null?{rir}:{})}))}]});
 test('same-load progression increments only one set and respects recorded effort',()=>{
  assert.deepEqual(getRecommendation(exercise,[record([10,9,8])],'push').plan,[10,10,8]);
  assert.deepEqual(getRecommendation(exercise,[record([12,12,12],45,0)],'push').plan,[12,12,12]);
@@ -36,4 +36,31 @@ test('ceiling guidance never suggests a weight above the equipment limit',()=>{
  const b=getRecommendation(exercise,[record([14,14,14],52.5)],'push');
  assert.deepEqual(b.plan,[14,14,14]);
  assert.match(b.message,/pause/);
+});
+
+test('coach only uses earlier sessions with the same routine and prescription; keeps set positions',async()=>{
+ const {getPerformance}=await import('../src/progression.js');
+ const a=record([12,10,8]);
+ a.exercises[0].logs[0].completed=false;
+ const alternate={...record([20,20,20]),workoutId:'upper'};
+ const changed=record([14,14,14]);
+ changed.exercises[0].maxReps=15;
+ const future={...record([30,30,30]),completedAt:'2099-01-01T00:00:00Z'};
+ const saved=getPerformance(exercise,[alternate,changed,a,future],'push');
+ assert.equal(saved.length,1);
+ assert.deepEqual(saved[0].sets.map(x=>x.index),[1,2]);
+ assert.equal(getRecommendation(exercise,[alternate,changed,a,future],'push').type,'maintain');
+});
+test('rest survives time passage, pause, resume, adjustment, expiry and skip',async()=>{
+ const {startRest,restMs,changeRestState}=await import('../src/restTimer.js');
+ const timer=startRest(1000);
+ assert.equal(restMs(timer,61000),60000);
+ const paused=changeRestState(timer,'pause',61000);
+ assert.equal(restMs(paused,85000),60000);
+ const resumed=changeRestState(paused,'pause',85000);
+ assert.deepEqual(resumed,{endsAt:145000});
+ const more=changeRestState(resumed,'plus',90000);
+ assert.equal(restMs(more,90000),70000);
+ assert.equal(restMs(more,999999),0);
+ assert.equal(changeRestState(more,'skip',90000),null);
 });

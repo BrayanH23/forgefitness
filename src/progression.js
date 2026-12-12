@@ -37,7 +37,7 @@ function previousWeight(weight) {
     .find(value => value < weight) ?? null;
 }
 
-function getPerformance(
+export function getPerformance(
   exercise,
   history,
   workoutId
@@ -47,7 +47,8 @@ function getPerformance(
   const sessions = history
     .filter(session =>
       session.status === 'completed' &&
-      session.workoutId === workoutId
+      session.workoutId === workoutId &&
+      Number.isFinite(Date.parse(session.completedAt)) && Date.parse(session.completedAt)<=Date.now()
     )
     .sort((a, b) =>
       new Date(b.completedAt) -
@@ -56,12 +57,13 @@ function getPerformance(
 
   for (const session of sessions) {
     const recorded = session.exercises.find(
-      item => item.id === exercise.id
+      item => item.id === exercise.id && item.weightMode===exercise.weightMode && item.unit===exercise.unit &&
+        item.minReps===exercise.minReps && item.maxReps===exercise.maxReps && item.logs.length===exercise.sets
     );
 
     if (!recorded) continue;
 
-    const sets = recorded.logs.filter(
+    const sets = recorded.logs.map((s,index)=>({...s,index})).filter(
       set =>
         set.completed &&
         Number.isFinite(set.reps) &&

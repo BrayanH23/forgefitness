@@ -314,3 +314,12 @@ input[type=number] { font-variant-numeric:tabular-nums; }
 .effort-buttons button[aria-pressed=true]{color:var(--bg);background:var(--accent)}
 .week-move{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .week-move select{min-width:0;min-height:44px;padding:8px;color:var(--text,#fff);background:var(--surface-raised);border:1px solid var(--border);border-radius:10px;font-size:16px}
+#forge-rest-timer{border:1px solid var(--border);border-radius:16px;background:var(--surface-raised);padding:14px}
+body>#forge-rest-timer{position:fixed;bottom:calc(82px + env(safe-area-inset-bottom));left:12px;right:12px;max-width:430px;margin:auto;z-index:20;box-shadow:0 6px 24px #0006}
+#forge-rest-time{font-size:2rem;font-weight:750;font-variant-numeric:tabular-nums;margin:4px 0 9px}
+.rest-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.rest-controls button{min-height:44px;padding:7px}
+.rest-controls button:last-child{grid-column:1/-1}
+.set-undo{margin:9px 0;padding:4px 8px 4px 12px;border:1px solid var(--border);border-radius:12px;color:var(--accent);font-size:.84rem}
+.set-undo button{min-height:44px}
+.focus-error{color:var(--danger);font-size:.83rem}

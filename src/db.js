@@ -259,3 +259,25 @@ export async function deleteRecovery(date=null){
 export async function deleteCardio(id){if(typeof id!=='string'||! /^[a-f0-9-]{36}$/.test(id))throw Error('Invalid cardio ID.');return write('settings',store=>store.delete('cardio:'+id));}
 
 export async function deletePhysique(key){if(typeof key!=='string'||! /^(physique:\d{4}-\d{2}-\d{2}|photo:\d{4}-\d{2}-\d{2}:(front|side|back))$/.test(key))throw Error('Invalid physique key.');return write('settings',store=>store.delete(key));}
+
+// Read and write under the same IndexedDB lock. A stale tab must never
+// overwrite a newer set, create a second active workout, or revive a finish.
+export async function commitActiveWorkout(next,previous=null){
+ const db=await openDatabase();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction('sessions','readwrite'),store=tx.objectStore('sessions');
+  const read=previous?store.get(previous.id):store.index('status').get('active');
+  let failure=null;
+  const revision=(previous?.revision??0)+1;
+  read.onsuccess=()=>{
+   const latest=read.result;
+   if(previous?(!latest||latest.status!=='active'||(latest.revision??0)!==(previous.revision??0)):!!latest){
+    failure=Object.assign(new Error('This workout changed in another open STRYVEX tab. The latest version is now loaded; check the set before trying again.'),{code:'stale-workout'});
+    tx.abort();return;
+   }
+   if(next)store.put({...next,revision});else store.delete(previous.id);
+  };
+  tx.oncomplete=()=>resolve(next?{...next,revision}:null);
+  tx.onabort=()=>reject(failure??tx.error??Error('The workout could not be saved.'));
+ });
+}

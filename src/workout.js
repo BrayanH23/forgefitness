@@ -1,16 +1,8 @@
 import { program, exercises } from './program.js';
 
-import {
-  startRestTimer,
-  stopRestTimer,
-} from './restTimer.js';
-
-import {
-  saveSession,
-  getActiveSession,
-  getCompletedSessions,
-  deleteSession,
-} from './db.js';
+import { startRest,changeRestState } from './restTimer.js';
+import { getPerformance } from './progression.js';
+import { commitActiveWorkout,getActiveSession,getCompletedSessions } from './db.js';
 
 let activeSession = null;
 
@@ -37,33 +29,6 @@ export function getCurrentWorkout() {
     : null;
 }
 
-export async function getPreviousPerformance(
-  exerciseId, sessions = null
-) {
-  sessions = sessions ?? await getCompletedSessions();
-
-  for (const session of sessions) {
-    const exercise = session.exercises.find(
-      item => item.id === exerciseId
-    );
-
-    if (!exercise) continue;
-
-    const completedSets = exercise.logs.filter(
-      set => set.completed
-    );
-
-    if (completedSets.length) {
-      return {
-        date: session.completedAt,
-        sets: completedSets,
-      };
-    }
-  }
-
-  return null;
-}
-
 export function startWorkout(workoutId) {
   return enqueue(async () => {
     const existing = await getActiveSession();
@@ -85,18 +50,15 @@ export function startWorkout(workoutId) {
     const exercises = await Promise.all(
       template.exercises.map(async exercise => {
         const previous =
-          await getPreviousPerformance(
-            exercise.id, history
-          );
+          getPerformance(exercise,history,workoutId)[0];
 
         return {
           ...exercise,
-          previous,
           logs: Array.from(
             { length: exercise.sets },
             (_, index) => {
               const lastSet =
-                previous?.sets[index];
+                previous?.sets.find(s=>s.index===index);
 
               return {
                 number: index + 1,
@@ -107,9 +69,7 @@ export function startWorkout(workoutId) {
                     : lastSet?.weight ??
                       exercise.weight ??
                       null,
-                reps:
-                  lastSet?.reps ??
-                  exercise.minReps,
+                reps:null,
                 completed: false,
                 completedAt: null,
               };
@@ -129,7 +89,7 @@ export function startWorkout(workoutId) {
       exercises,
     };
 
-    activeSession = await saveSession(session);
+    activeSession = await commitActiveWorkout(session);
 
     return getCurrentWorkout();
   });
@@ -186,6 +146,7 @@ export function updateSet(
     }
 
     const wasCompleted = set.completed;
+    const before=structuredClone(exercise.logs);
 
     if ('weight' in changes) {
       set.weight =
@@ -226,6 +187,12 @@ export function updateSet(
       }
     }
 
+    if ('weight' in changes && set.weight!==null && (!Number.isFinite(set.weight)||set.weight<0||set.weight>52.5)){
+      throw Error('Enter a dumbbell weight between 0 and 52.5 lb.');
+    }
+    if ('reps' in changes && set.reps!==null && (!Number.isInteger(set.reps)||set.reps<1)){
+      throw Error('Enter a whole number greater than zero.');
+    }
     if (set.completed) {
       validateSet(exercise, set);
 
@@ -247,35 +214,42 @@ export function updateSet(
       }
     }
 
-    activeSession = await saveSession(next);
-
-    // Automatically start the rest timer
-    // after successfully completing a new set.
-
-    if (!wasCompleted && set.completed) {
-      const progress = getWorkoutProgress();
-
-      try {
-        if (progress.completed < progress.total) {
-          startRestTimer(120);
-        } else {
-          stopRestTimer();
-        }
-      } catch (error) {
-        console.warn('Rest timer error:', error);
-      }
+    if(!wasCompleted&&set.completed){
+      next.undoSet={exerciseId,before};
+      const progress=getWorkoutProgress(next);
+      next.rest=progress.completed<progress.total?startRest():null;
+    }else if(wasCompleted&&!set.completed){
+      delete next.undoSet;next.rest=null;
+      // Re-checking is explicit: a corrected set must be entered again.
+      set.reps=null;
+    }else if(!('rir' in changes)){
+      delete next.undoSet;
     }
+    activeSession = await commitActiveWorkout(next,activeSession);
 
-    // Cancel the timer if a set is unchecked.
+    return getCurrentWorkout();
+  });
+}
 
-    if (wasCompleted && !set.completed) {
-      try {
-        stopRestTimer();
-      } catch (error) {
-        console.warn('Rest timer error:', error);
-      }
-    }
+export function undoLastSet() {
+  return enqueue(async()=>{
+    if(!activeSession?.undoSet)return getCurrentWorkout();
+    const next=structuredClone(activeSession),{exerciseId,before}=next.undoSet;
+    const exercise=next.exercises.find(e=>e.id===exerciseId);
+    if(!exercise||exercise.logs.length!==before.length)throw Error('That set can no longer be undone.');
+    exercise.logs=before;
+    delete next.undoSet;
+    next.rest=null;
+    activeSession=await commitActiveWorkout(next,activeSession);
+    return getCurrentWorkout();
+  });
+}
 
+export function changeWorkoutRest(action) {
+  return enqueue(async()=>{
+    if(!activeSession?.rest)return getCurrentWorkout();
+    const next={...activeSession,rest:changeRestState(activeSession.rest,action)};
+    activeSession=await commitActiveWorkout(next,activeSession);
     return getCurrentWorkout();
   });
 }
@@ -330,18 +304,13 @@ export function finishWorkout() {
       completedAt: new Date().toISOString(),
     };
 
-    const saved = await saveSession(
-      completedSession
-    );
-
-    activeSession = null;
-
-    try {
-      stopRestTimer();
-    } catch (error) {
-      console.warn('Rest timer error:', error);
+    delete completedSession.rest;delete completedSession.undoSet;
+    // Unlogged sets are not results; this also neutralizes older invalid drafts.
+    for(const exercise of completedSession.exercises)for(const set of exercise.logs){
+      if(!set.completed){set.weight=exercise.weightMode==='bodyweight'?0:null;set.reps=null;delete set.rir;}
     }
-
+    const saved=await commitActiveWorkout(completedSession,activeSession);
+    activeSession=null;
     return saved;
   });
 }
@@ -349,16 +318,8 @@ export function finishWorkout() {
 export function discardWorkout() {
   return enqueue(async () => {
     if (!activeSession) return;
-
-    await deleteSession(activeSession.id);
-
-    activeSession = null;
-
-    try {
-      stopRestTimer();
-    } catch (error) {
-      console.warn('Rest timer error:', error);
-    }
+    await commitActiveWorkout(null,activeSession);
+    activeSession=null;
   });
 }
 
@@ -378,7 +339,7 @@ export function customizeWorkout(exerciseId, action, value) {
       } else if (action === 'add-set') {
         if (e.logs.length >= 12) throw new Error('Maximum 12 sets per exercise.');
         const last = e.logs[e.logs.length-1];
-        e.logs.push({number:e.logs.length+1,weight:e.weightMode==='bodyweight'?0:last?.weight??null,reps:e.minReps,completed:false,completedAt:null});
+        e.logs.push({number:e.logs.length+1,weight:e.weightMode==='bodyweight'?0:last?.weight??null,reps:null,completed:false,completedAt:null});
         e.sets=e.logs.length;
       } else if (action === 'remove-set') {
         if(e.logs.length<=1) throw new Error('Keep at least one set.');
@@ -395,13 +356,14 @@ export function customizeWorkout(exerciseId, action, value) {
         if(e.logs.some(s=>s.completed)) throw new Error('Cannot replace an exercise with completed sets.');
         const replacement=Object.values(exercises).find(x=>x.id===value && x.muscle===e.muscle);
         if(!replacement||next.exercises.some(x=>x.id===replacement.id)) throw new Error('Choose an available exercise for the same muscle group.');
-        const previous=await getPreviousPerformance(replacement.id);
-        next.exercises[index]={...replacement,previous,logs:Array.from({length:replacement.sets},(_,j)=>({number:j+1,weight:replacement.weightMode==='bodyweight'?0:previous?.sets[j]?.weight??null,reps:previous?.sets[j]?.reps??replacement.minReps,completed:false,completedAt:null}))};
+        const previous=getPerformance(replacement,await getCompletedSessions(),next.workoutId)[0];
+        next.exercises[index]={...replacement,logs:Array.from({length:replacement.sets},(_,j)=>({number:j+1,weight:replacement.weightMode==='bodyweight'?0:previous?.sets.find(s=>s.index===j)?.weight??null,reps:null,completed:false,completedAt:null}))};
       } else {
         throw new Error('Unknown customization.');
       }
     }
-    activeSession=await saveSession(next);
+    delete next.undoSet;
+    activeSession=await commitActiveWorkout(next,activeSession);
     return getCurrentWorkout();
   });
 }
