@@ -782,7 +782,45 @@ function customizationControls(exercise) {
   </div></details>`;
 }
 
-function renderExercise(exercise, workoutId) {
+// Unlogged numbers belong to this tab and never count as a performed set.
+const draftKey='stryvex-set-drafts-v1';
+let setDrafts=Object.create(null);
+try{
+ const saved=JSON.parse(sessionStorage.getItem(draftKey)||'{}');
+ if(saved&&typeof saved==='object'&&!Array.isArray(saved))Object.assign(setDrafts,saved);
+}catch{}
+const draftId=(session,exercise,index)=>JSON.stringify([session.id,exercise.id,index]);
+function getDraft(session,exercise,index){
+ const value=setDrafts[draftId(session,exercise,index)];
+ return {weight:typeof value?.weight==='string'?value.weight:'',reps:typeof value?.reps==='string'?value.reps:''};
+}
+function saveDrafts(){try{sessionStorage.setItem(draftKey,JSON.stringify(setDrafts));}catch{}}
+function rememberDraft(session,exercise,index,field,value){
+ if(!session||!exercise||!exercise.logs[index]||exercise.logs[index].completed||!['reps','weight'].includes(field))return;
+ const id=draftId(session,exercise,index);
+ setDrafts[id]={...getDraft(session,exercise,index),[field]:String(value).slice(0,20)};
+ saveDrafts();
+}
+function clearDrafts(session,exercise=null,index=null){
+ if(!session)return;
+ if(exercise&&index!==null)delete setDrafts[draftId(session,exercise,index)];
+ else for(const id of Object.keys(setDrafts)){
+  try{
+   const [sid,eid]=JSON.parse(id);
+   if(sid===session.id&&(!exercise||eid===exercise.id))delete setDrafts[id];
+  }catch{}
+ }
+ saveDrafts();
+}
+function actualEntry(scope,exercise){
+ const weight=scope.querySelector('[data-field="weight"]'),reps=scope.querySelector('[data-field="reps"]');
+ if(!reps?.value||!reps.validity.valid)return {invalid:reps,message:'Enter the actual '+(exercise.unit==='seconds'?'seconds':'reps')+' before logging.'};
+ if(exercise.weightMode!=='bodyweight'&&(!weight?.value||!weight.validity.valid))return {invalid:weight,message:'Enter the weight you used, between 0 and 52.5 lb.'};
+ return {changes:{...(weight?{weight:weight.value}:{}),reps:reps.value,completed:true}};
+}
+
+function renderExercise(exercise, session) {
+  const {workoutId}=session;
   const completed = exercise.logs.filter(
     set => set.completed
   ).length;
@@ -893,7 +931,7 @@ function renderExercise(exercise, workoutId) {
                 data-exercise="${safeNote(exercise.id)}"
                 data-index="${index}"
                 data-field="weight"
-                value="${set.weight ?? ''}"
+                value="${set.completed?(set.weight??''):safeNote(getDraft(session,exercise,index).weight)}"
                 ${set.completed ? 'disabled' : ''}
               />
             `}
@@ -907,7 +945,7 @@ function renderExercise(exercise, workoutId) {
             data-exercise="${safeNote(exercise.id)}"
             data-index="${index}"
             data-field="reps"
-            value="${set.reps ?? ''}"
+            value="${set.completed?(set.reps??''):safeNote(getDraft(session,exercise,index).reps)}"
             ${set.completed ? 'disabled' : ''}
           />
 
@@ -963,12 +1001,13 @@ function renderFocusSet(session){
   <div class="effort-buttons">${[0,1,2,3,4,5].map(n=>`<button class="secondary-button" data-rir="${n}" aria-label="${n} reps left" aria-pressed="${effort.exercise.logs[effort.index].rir===n}">${n}</button>`).join('')}</div>
   ${effort.exercise.logs[effort.index].rir==null?'':'<button class="secondary-button" data-rir="clear">Clear effort</button>'}</details>`:'';
  if(!current)return `<section class="section card stack focus-card"><p class="accent">All sets logged</p>${effortMarkup}</section>`;
- const {exercise,index}=current,set=exercise.logs[index];
+ const {exercise,index}=current,draft=getDraft(session,exercise,index);
  const bodyweight=exercise.weightMode==='bodyweight',unit=exercise.unit==='seconds'?'Seconds':'Reps';
  const comparison=getPerformance(exercise,history,session.workoutId)[0];
  const previous=comparison?.sets.find(s=>s.index===index);
+ const again=exercise.logs.slice(0,index).findLast(s=>s.completed&&Number.isFinite(s.weight));
  const advice=getRecommendation(exercise,history,session.workoutId);
- const field=(name,label,value,options)=>`<label>${label}<input type="number" data-actual="${name}" value="${value??''}" ${options}></label>`;
+ const field=(name,label,value,options)=>`<label>${label}<input type="number" data-actual="${name}" data-field="${name}" data-exercise="${safeNote(exercise.id)}" data-index="${index}" value="${safeNote(value)}" ${options}></label>`;
  const check=recovery.find(x=>x.date===dayKey());
  const cautious=check&&(check.sleep<6||check.energy<=2||check.quality<=2||check.stress>=4);
  const hint=cautious?'Your recovery check-in suggests taking it easier today.':advice.plan?.[index]!=null
@@ -981,8 +1020,11 @@ function renderFocusSet(session){
   <p class="focus-target">Target: ${safeNote(hint)}</p>
   <div id="focus-rest"></div>
   <div class="focus-entry stack">
-    <div class="focus-fields">${bodyweight?'':field('weight',weightLabel(exercise),set.weight,'inputmode="decimal" min="0" max="52.5" step="any"')}${field('reps','Actual '+unit.toLowerCase(),null,'inputmode="numeric" min="1" step="1" required')}</div>
+    <div class="focus-fields">${bodyweight?'':field('weight','Actual weight · '+weightLabel(exercise),draft.weight,'inputmode="decimal" min="0" max="52.5" step="any"')}${field('reps','Actual '+unit.toLowerCase(),draft.reps,'inputmode="numeric" min="1" step="1" required')}</div>
+    <div class="set-shortcuts">
+    ${!bodyweight&&again?`<button class="secondary-button" data-action="same-set-weight">Use ${again.weight} lb again</button>`:''}
     ${previous&&(bodyweight||Number.isFinite(previous.weight))?'<button class="secondary-button" data-action="match-last-set">Match last time</button>':''}
+    </div>
     <p class="focus-error" role="alert" hidden></p>
     <button class="primary-button" data-focus-log>Log set &amp; rest</button>
   </div>
@@ -1065,7 +1107,7 @@ function renderActiveWorkout(session) {
     </section>
 
     ${showAllSets?`<section class="section stack">
-      ${session.exercises.map(exercise =>renderExercise(exercise,session.workoutId)).join('')}
+      ${session.exercises.map(exercise =>renderExercise(exercise,session)).join('')}
     </section>`:''}
 
     <section class="section stack">
@@ -1515,7 +1557,10 @@ function render(page = currentPage, scroll = true) {
 
 async function refreshAfterConflict(error){
  if(error?.code!=='stale-workout')return;
+ const before=getCurrentWorkout();
  await loadWorkout();
+ const after=getCurrentWorkout();
+ if(before&&before.id!==after?.id)clearDrafts(before);
  history=await getCompletedSessions();
 }
 async function handleRestAction(action){
@@ -1535,34 +1580,18 @@ function showError(error) {
   );
 }
 
-let pendingEdits = Promise.resolve();
-
-app.addEventListener('change', event => {
-  const input = event.target;
-
-  if(input.id==='physique-date'){physiqueDate=input.value||dayKey();render('physique',false);return;}
-  if (!input.matches('[data-field]')) return;
-
-  const exerciseId = input.dataset.exercise;
-  const index = Number(input.dataset.index);
-  const field = input.dataset.field;
-  const value = input.value;
-
-  pendingEdits = pendingEdits
-    .catch(() => {})
-    .then(() =>
-      updateSet(exerciseId, index, {
-        [field]: value,
-      })
-    )
-    .catch(async error => {
-      await refreshAfterConflict(error);
-      showError(error);
-      render(currentPage, false);
-      throw error;
-    });
-
-  pendingEdits.catch(() => {});
+app.addEventListener('input',event=>{
+ const input=event.target;
+ if(!input.matches('[data-field]'))return;
+ const session=getCurrentWorkout();
+ const exercise=session?.exercises.find(e=>e.id===input.dataset.exercise);
+ rememberDraft(session,exercise,Number(input.dataset.index),input.dataset.field,input.value);
+ const error=input.closest('.focus-entry')?.querySelector('.focus-error');
+ if(error)error.hidden=true;
+});
+app.addEventListener('change',event=>{
+ const input=event.target;
+ if(input.id==='physique-date'){physiqueDate=input.value||dayKey();render('physique',false);}
 });
 
 app.addEventListener('click', async event => {
@@ -1589,7 +1618,6 @@ app.addEventListener('click', async event => {
   button.disabled = true;
 
   try {
-        await pendingEdits;
     if(button.dataset.action==='toggle-workout-view'){
       showAllSets=!showAllSets;render('workout');return;
     }
@@ -1598,34 +1626,30 @@ app.addEventListener('click', async event => {
       app.querySelector('#focus-heading')?.focus({preventScroll:true});
       return;
     }
-    if(button.dataset.action==='match-last-set'){
+    if(button.dataset.action==='match-last-set'||button.dataset.action==='same-set-weight'){
       const session=getCurrentWorkout(),current=focusSet(session);
       if(!current)return;
       const {exercise,index}=current;
-      const prior=getPerformance(exercise,history,session.workoutId)[0]?.sets.find(s=>s.index===index);
+      const entry=button.closest('.focus-entry'),weight=entry.querySelector('[data-field="weight"]'),reps=entry.querySelector('[data-field="reps"]');
+      const again=button.dataset.action==='same-set-weight';
+      const prior=again?exercise.logs.slice(0,index).findLast(s=>s.completed&&Number.isFinite(s.weight)):
+        getPerformance(exercise,history,session.workoutId)[0]?.sets.find(s=>s.index===index);
       if(!prior)return;
-      const entry=button.closest('.focus-entry'),weight=entry.querySelector('[data-actual="weight"]');
-      if(weight&&Number.isFinite(prior.weight))weight.value=prior.weight;
-      entry.querySelector('[data-actual="reps"]').value=prior.reps;
+      if(weight&&Number.isFinite(prior.weight)){weight.value=prior.weight;rememberDraft(session,exercise,index,'weight',weight.value);}
+      if(!again){reps.value=prior.reps;rememberDraft(session,exercise,index,'reps',reps.value);}
       entry.querySelector('.focus-error').hidden=true;
       return;
     }
     if(button.hasAttribute('data-focus-log')){
       const session=getCurrentWorkout(),current=focusSet(session);
       if(!current)return;
-      const {exercise,index}=current;
-      const section=button.closest('.focus-card');
-      const weight=section.querySelector('[data-actual="weight"]');
-      const reps=section.querySelector('[data-actual="reps"]');
-      const error=section.querySelector('.focus-error');
-      if(!reps.value||!reps.validity.valid||(weight&&(!weight.value||!weight.validity.valid))){
-        const needsReps=!reps.value||!reps.validity.valid;
-        error.textContent=needsReps?'Enter the actual '+(exercise.unit==='seconds'?'seconds':'reps')+' before logging.':'Enter the weight you used, between 0 and 52.5 lb.';
-        error.hidden=false;
-        (needsReps?reps:weight).focus();
-        return;
+      const {exercise,index}=current,section=button.closest('.focus-card');
+      const result=actualEntry(section,exercise),error=section.querySelector('.focus-error');
+      if(!result.changes){
+        error.textContent=result.message;error.hidden=false;result.invalid?.focus();return;
       }
-      await updateSet(exercise.id,index,{...(weight?{weight:weight.value}:{}),reps:reps.value,completed:true});
+      await updateSet(exercise.id,index,result.changes);
+      clearDrafts(session,exercise,index);
       render('workout',false);
       const destination=app.querySelector('#focus-heading')??app.querySelector('[data-action="finish"]');
       destination?.focus({preventScroll:true});
@@ -1719,6 +1743,7 @@ if (button.dataset.custom) {
     if(!confirm('Remove the last unfinished set?'))return;
   }
   await customizeWorkout(id,action,value);
+  if(e&&['remove-set','substitute'].includes(action))clearDrafts(session,e);
   render('workout',false);
   return;
 }
@@ -1882,9 +1907,10 @@ if (button.dataset.page) {
 
       const set = exercise.logs[index];
 
-      await updateSet(exerciseId, index, {
-        completed: !set.completed,
-      });
+      const result=set.completed?{changes:{completed:false}}:actualEntry(button.closest('.set-row'),exercise);
+      if(!result.changes){result.invalid?.focus();showError(new Error(result.message));return;}
+      await updateSet(exerciseId,index,result.changes);
+      clearDrafts(session,exercise,index);
 
       render('workout', false);
       return;
@@ -1908,6 +1934,7 @@ if (button.dataset.page) {
       }
 
       const completedSession = await finishWorkout();
+      clearDrafts(completedSession);
 
 history = await getCompletedSessions();
 
@@ -1940,13 +1967,14 @@ return;
         return;
       }
 
+      const discarded=getCurrentWorkout();
       await discardWorkout();
+      clearDrafts(discarded);
       render('workout');
     }
   } catch (error) {
     await refreshAfterConflict(error);
     showError(error);
-    pendingEdits = Promise.resolve();
     render(currentPage, false);
   } finally {
     busy = false;

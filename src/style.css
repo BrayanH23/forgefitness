@@ -323,3 +323,6 @@ body>#forge-rest-timer{position:fixed;bottom:calc(82px + env(safe-area-inset-bot
 .set-undo{margin:9px 0;padding:4px 8px 4px 12px;border:1px solid var(--border);border-radius:12px;color:var(--accent);font-size:.84rem}
 .set-undo button{min-height:44px}
 .focus-error{color:var(--danger);font-size:.83rem}
+.set-shortcuts{display:flex;flex-wrap:wrap;gap:6px}
+.set-shortcuts:empty{display:none}
+.set-shortcuts button{min-height:44px;flex:1 1 110px;padding-inline:8px}

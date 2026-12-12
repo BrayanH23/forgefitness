@@ -1,8 +1,7 @@
 import { program, exercises } from './program.js';
 
 import { startRest,changeRestState } from './restTimer.js';
-import { getPerformance } from './progression.js';
-import { commitActiveWorkout,getActiveSession,getCompletedSessions } from './db.js';
+import { commitActiveWorkout,getActiveSession } from './db.js';
 
 let activeSession = null;
 
@@ -46,38 +45,12 @@ export function startWorkout(workoutId) {
       throw new Error('Workout not found.');
     }
 
-    const history = await getCompletedSessions();
-    const exercises = await Promise.all(
-      template.exercises.map(async exercise => {
-        const previous =
-          getPerformance(exercise,history,workoutId)[0];
-
-        return {
-          ...exercise,
-          logs: Array.from(
-            { length: exercise.sets },
-            (_, index) => {
-              const lastSet =
-                previous?.sets.find(s=>s.index===index);
-
-              return {
-                number: index + 1,
-                weight:
-                  exercise.weightMode ===
-                  'bodyweight'
-                    ? 0
-                    : lastSet?.weight ??
-                      exercise.weight ??
-                      null,
-                reps:null,
-                completed: false,
-                completedAt: null,
-              };
-            }
-          ),
-        };
-      })
-    );
+    const exercises=template.exercises.map(exercise=>({
+      ...exercise,logs:Array.from({length:exercise.sets},(_,index)=>({
+        number:index+1,weight:exercise.weightMode==='bodyweight'?0:null,
+        reps:null,completed:false,completedAt:null
+      }))
+    }));
 
     const session = {
       id: crypto.randomUUID(),
@@ -193,25 +166,11 @@ export function updateSet(
     if ('reps' in changes && set.reps!==null && (!Number.isInteger(set.reps)||set.reps<1)){
       throw Error('Enter a whole number greater than zero.');
     }
-    if (set.completed) {
-      validateSet(exercise, set);
-
-      if (
-        setIndex === 0 &&
-        changes.completed === true &&
-        exercise.weightMode !== 'bodyweight'
-      ) {
-        for (
-          const remaining of exercise.logs.slice(1)
-        ) {
-          if (
-            !remaining.completed &&
-            remaining.weight === null
-          ) {
-            remaining.weight = set.weight;
-          }
-        }
+    if(set.completed){
+      if(!wasCompleted&&(!('reps' in changes)||(exercise.weightMode!=='bodyweight'&&!('weight' in changes)))){
+        throw Error('Enter the actual weight and reps before logging.');
       }
+      validateSet(exercise,set);
     }
 
     if(!wasCompleted&&set.completed){
@@ -221,6 +180,7 @@ export function updateSet(
     }else if(wasCompleted&&!set.completed){
       delete next.undoSet;next.rest=null;
       // Re-checking is explicit: a corrected set must be entered again.
+      set.weight=exercise.weightMode==='bodyweight'?0:null;
       set.reps=null;
     }else if(!('rir' in changes)){
       delete next.undoSet;
@@ -338,8 +298,7 @@ export function customizeWorkout(exerciseId, action, value) {
         e.notes = String(value ?? '').slice(0,1000);
       } else if (action === 'add-set') {
         if (e.logs.length >= 12) throw new Error('Maximum 12 sets per exercise.');
-        const last = e.logs[e.logs.length-1];
-        e.logs.push({number:e.logs.length+1,weight:e.weightMode==='bodyweight'?0:last?.weight??null,reps:null,completed:false,completedAt:null});
+        e.logs.push({number:e.logs.length+1,weight:e.weightMode==='bodyweight'?0:null,reps:null,completed:false,completedAt:null});
         e.sets=e.logs.length;
       } else if (action === 'remove-set') {
         if(e.logs.length<=1) throw new Error('Keep at least one set.');
@@ -356,8 +315,7 @@ export function customizeWorkout(exerciseId, action, value) {
         if(e.logs.some(s=>s.completed)) throw new Error('Cannot replace an exercise with completed sets.');
         const replacement=Object.values(exercises).find(x=>x.id===value && x.muscle===e.muscle);
         if(!replacement||next.exercises.some(x=>x.id===replacement.id)) throw new Error('Choose an available exercise for the same muscle group.');
-        const previous=getPerformance(replacement,await getCompletedSessions(),next.workoutId)[0];
-        next.exercises[index]={...replacement,logs:Array.from({length:replacement.sets},(_,j)=>({number:j+1,weight:replacement.weightMode==='bodyweight'?0:previous?.sets.find(s=>s.index===j)?.weight??null,reps:null,completed:false,completedAt:null}))};
+        next.exercises[index]={...replacement,logs:Array.from({length:replacement.sets},(_,j)=>({number:j+1,weight:replacement.weightMode==='bodyweight'?0:null,reps:null,completed:false,completedAt:null}))};
       } else {
         throw new Error('Unknown customization.');
       }
