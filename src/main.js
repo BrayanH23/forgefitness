@@ -862,14 +862,22 @@ function focusSet(session){
 }
 function exercisePicker(session,current){
  if(!current||session.exercises.length<2)return '';
- return `<details class="exercise-picker">
- <summary>Jump to exercise</summary>
- <ul>${session.exercises.map(exercise=>{
-  const done=exercise.logs.filter(set=>set.completed).length,total=exercise.logs.length,selected=current.exercise.id===exercise.id;
-  return `<li><button class="secondary-button" data-pick-exercise="${safeNote(exercise.id)}" aria-pressed="${selected}" ${done===total?'disabled':''}>
-    <span>${safeNote(exercise.name)}</span><span class="picker-count">${done===total?'Done':done+'/'+total+' sets'}${selected?' · Current':''}</span>
-  </button></li>`;
- }).join('')}</ul></details>`;
+ return `<button type="button" class="quiet-button queue-button" data-action="open-queue" aria-haspopup="dialog" aria-label="Open exercise queue"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 5h12M4 10h12M4 15h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Lifts</span></button>
+ <dialog class="lift-queue" id="lift-queue" aria-labelledby="lift-queue-title">
+  <div class="queue-sheet">
+   <div class="queue-grip" aria-hidden="true"></div>
+   <header class="row between"><div><p class="eyebrow accent">In this workout</p><h2 id="lift-queue-title">Exercise queue</h2></div><button type="button" class="quiet-button queue-close" data-action="close-queue" aria-label="Close exercise queue" autofocus>×</button></header>
+   <p class="muted queue-help">Pick any unfinished lift. Your entry stays saved.</p>
+   <ol>${session.exercises.map((exercise,idx)=>{
+    const done=exercise.logs.filter(set=>set.completed).length,total=exercise.logs.length,selected=current.exercise.id===exercise.id;
+    return `<li><button type="button" class="queue-choice" data-pick-exercise="${safeNote(exercise.id)}" ${selected?'aria-current="true"':''} ${done===total?'disabled':''}>
+      <span class="queue-number" aria-hidden="true">${done===total?'✓':String(idx+1).padStart(2,'0')}</span>
+      <span class="queue-lift"><strong>${safeNote(exercise.name)}</strong><small>${done===total?'Done':selected?'Current lift · '+done+'/'+total+' sets':done+'/'+total+' sets'}</small></span>
+      ${done===total?'':'<span class="queue-arrow" aria-hidden="true">›</span>'}
+    </button></li>`;
+   }).join('')}</ol>
+  </div>
+ </dialog>`;
 }
 
 function latestEffortSet(session){
@@ -895,19 +903,20 @@ function renderFocusSet(session){
  const previous=comparison?.sets.find(s=>s.index===index);
  const again=exercise.logs.slice(0,index).findLast(s=>s.completed&&Number.isFinite(s.weight));
  const advice=getRecommendation(exercise,history,session.workoutId);
- const field=(name,label,value,options)=>`<label>${label}<input type="number" data-actual="${name}" data-field="${name}" data-exercise="${safeNote(exercise.id)}" data-index="${index}" value="${safeNote(value)}" ${options}></label>`;
+ const field=(name,label,value,options)=>`<label>${label}<input type="number" data-actual="${name}" data-field="${name}" data-exercise="${safeNote(exercise.id)}" data-index="${index}" value="${safeNote(value)}" placeholder="—" ${options}></label>`;
  const check=recovery.find(x=>x.date===dayKey());
  const cautious=check&&(check.sleep<6||check.energy<=2||check.quality<=2||check.stress>=4);
  const hint=cautious?'Your recovery check-in suggests taking it easier today.':advice.plan?.[index]!=null
   ?`${advice.plan[index]} ${unit.toLowerCase()} for this set · ${advice.plan.join(' / ')} overall`
   :advice.message;
- return `<section class="section card stack focus-card" aria-label="Current set">
-  <p class="eyebrow accent">Set ${index+1} of ${exercise.logs.length}</p>
+ const prescription=exercise.minReps===exercise.maxReps?String(exercise.minReps):`${exercise.minReps}–${exercise.maxReps}`;
+ return `<section class="section focus-card training-stage" aria-label="Current set">
+  <div class="stage-label"><span class="eyebrow stage-live">Current set</span><span class="eyebrow stage-next">Up next</span><span class="stage-set">${index+1}<span> / ${exercise.logs.length}</span></span></div>
   <h2 id="focus-heading" tabindex="-1">${safeNote(exercise.name)}</h2>
-  <p class="focus-last muted">${previous?`Last time <strong>${bodyweight?'':previous.weight+' lb × '}${previous.reps} ${unit.toLowerCase()}</strong><small>${safeNote(session.name)} · ${formatDate(comparison.date)}</small>`:comparison?'No comparable result for this set.':'First session with this setup.'}</p>
-  <p class="focus-target">Target: ${safeNote(hint)}</p>
+  <p class="stage-prescription">${prescription} ${unit.toLowerCase()}<span aria-hidden="true"> / </span><span>${bodyweight?'Bodyweight':'Target range'}</span></p>
   <div id="focus-rest" data-next="${safeNote(exercise.name)} · set ${index+1}"></div>
   <div class="focus-entry stack">
+    <div class="stage-entry-label"><span>Log this set</span>${previous?`<span>Last: <strong>${bodyweight?'':previous.weight+' lb × '}${previous.reps} ${unit.toLowerCase()}</strong></span>`:''}</div>
     <div class="focus-fields">${bodyweight?'':field('weight',exercise.weightMode==='per-dumbbell'?'Weight (lb each)':exercise.weightMode==='per-side'?'Weight (lb per side)':'Weight (lb)',draft.weight,'inputmode="decimal" min="0" max="52.5" step="any"')}${field('reps',unit,draft.reps,'inputmode="numeric" min="1" step="1" required')}</div>
     <div class="set-shortcuts">
     ${!bodyweight&&again?`<button class="secondary-button" data-action="same-set-weight">Use ${again.weight} lb again</button>`:''}
@@ -915,6 +924,10 @@ function renderFocusSet(session){
     </div>
     <p class="focus-error" role="alert" hidden></p>
   </div>
+  <details class="stage-notes"><summary>Last time &amp; coaching</summary>
+    <p class="focus-last muted">${previous?`Last time <strong>${bodyweight?'':previous.weight+' lb × '}${previous.reps} ${unit.toLowerCase()}</strong><small>${safeNote(session.name)} · ${formatDate(comparison.date)}</small>`:comparison?'No comparable result for this set.':'First session with this setup.'}</p>
+    <p class="focus-target">${safeNote(hint)}</p>
+  </details>
   ${effortMarkup}
  </section>`;
 }
@@ -926,15 +939,15 @@ function renderActiveWorkout(session) {
     <div class="workout-brand">${header('<button class="quiet-button workout-exit" data-page="home">Back to Home</button>')}</div>
     <section class="workout-status" aria-labelledby="workout-title">
       <div class="row between">
-        <div><p class="eyebrow accent">In progress</p><h1 id="workout-title">${safeNote(session.name)} Day</h1></div>
+        <div><p class="eyebrow accent">Live session</p><h1 id="workout-title">${safeNote(session.name)} Day</h1></div>
         <span class="workout-clock" id="workout-duration" aria-label="Elapsed workout time">${formatDuration(session.startedAt)}</span>
       </div>
       <div class="row workout-total"><span>${progress.completed}/${progress.total} sets</span>${setMeter(progress)}</div>
     </section>
     ${showAllSets?'':renderFocusSet(session)}
     ${showAllSets&&undo?`<div class="set-undo row between"><span>Set saved</span>${undo}</div>`:''}
-    <div class="workout-tools">${showAllSets?'':exercisePicker(session,current)}
-      <button class="quiet-button focus-toggle" data-action="toggle-workout-view">${showAllSets?'Back to current set':'View all sets & edit'}</button>
+    <div class="workout-tools">
+      <button class="quiet-button focus-toggle" data-action="toggle-workout-view">${showAllSets?'Back to current set':'All sets & edits'}</button>
     </div>
     ${showAllSets?`<section class="section stack">${session.exercises.map(exercise=>renderExercise(exercise,session)).join('')}</section>`:''}
     <details class="session-options">
@@ -948,6 +961,7 @@ function renderActiveWorkout(session) {
       </div>
     </details>
     ${showAllSets?'':`<div class="workout-dock" role="group" aria-label="Set actions">
+      ${exercisePicker(session,current)}
       ${undo}
       ${current?`<button class="primary-button workout-dock-log" data-focus-log>Log set &amp; rest</button>
         <button class="primary-button workout-dock-rest" data-action="workout-skip-rest">Skip rest</button>`:
@@ -1369,9 +1383,19 @@ app.addEventListener('click', async event => {
       detail.querySelector('[role="alert"]').hidden=true;
       detail.open=false;detail.querySelector('summary')?.focus();return;
     }
+    if(button.dataset.action==='close-queue'){
+      app.querySelector('#lift-queue')?.close();
+      return;
+    }
+    if(button.dataset.action==='open-queue'){
+      const queue=app.querySelector('#lift-queue');
+      if(queue&&!queue.open)queue.showModal();
+      return;
+    }
     if(button.dataset.pickExercise){
       const session=getCurrentWorkout();
       if(!session?.exercises.some(e=>e.id===button.dataset.pickExercise&&e.logs.some(set=>!set.completed)))return;
+      app.querySelector('#lift-queue')?.close();
       setFocusPick(session,button.dataset.pickExercise);
       render('workout');app.querySelector('#focus-heading')?.focus({preventScroll:true});return;
     }
