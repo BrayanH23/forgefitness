@@ -18,6 +18,7 @@ import {
 import {
   openDatabase,
   getCompletedSessions,
+  correctCompletedSet,
   deleteSession,
   getSetting,
   getAllSettings,
@@ -62,6 +63,14 @@ let lastBackup = null;
 let scheduleSettings = new Map();
 let showAllSets = false;
 let progressSelection=null;
+let recapSessionId=null,historyFromRecap=false;
+const focusPickKey='stryvex-exercise-pick-v1';
+let focusPick=null;
+try{focusPick=JSON.parse(sessionStorage.getItem(focusPickKey)||'null');}catch{}
+function setFocusPick(session,exerciseId){
+ focusPick=exerciseId?{sessionId:session.id,exerciseId}:null;
+ try{if(focusPick)sessionStorage.setItem(focusPickKey,JSON.stringify(focusPick));else sessionStorage.removeItem(focusPickKey);}catch{}
+}
 const weekKey=()=> 'training-schedule:'+weekId();
 function thisWeek(){
  const saved=scheduleSettings.get(weekKey());
@@ -923,11 +932,25 @@ function renderExercise(exercise, session) {
 }
 
 function focusSet(session){
- for(const exercise of session.exercises){
+ if(!session)return null;
+ const picked=focusPick?.sessionId===session.id?session.exercises.find(e=>e.id===focusPick.exerciseId):null;
+ const order=picked?[picked,...session.exercises.filter(e=>e!==picked)]:session.exercises;
+ for(const exercise of order){
   const index=exercise.logs.findIndex(set=>!set.completed);
   if(index>=0)return {exercise,index};
  }
  return null;
+}
+function exercisePicker(session,current){
+ if(!current||session.exercises.length<2)return '';
+ return `<details class="exercise-picker">
+ <summary>Jump to exercise</summary>
+ <ul>${session.exercises.map(exercise=>{
+  const done=exercise.logs.filter(set=>set.completed).length,total=exercise.logs.length,selected=current.exercise.id===exercise.id;
+  return `<li><button class="secondary-button" data-pick-exercise="${safeNote(exercise.id)}" aria-pressed="${selected}" ${done===total?'disabled':''}>
+    <span>${safeNote(exercise.name)}</span><span class="picker-count">${done===total?'Done':done+'/'+total+' sets'}${selected?' · Current':''}</span>
+  </button></li>`;
+ }).join('')}</ul></details>`;
 }
 
 function latestEffortSet(session){
@@ -989,7 +1012,7 @@ function renderActiveWorkout(session) {
       </div>
       <div class="row workout-total"><span>${progress.completed}/${progress.total} sets</span>${progressBar(progress.percentage)}</div>
     </section>
-    ${showAllSets?'':renderFocusSet(session)}
+    ${showAllSets?'':exercisePicker(session,current)+renderFocusSet(session)}
     ${showAllSets&&undo?`<div class="set-undo row between"><span>Set saved</span>${undo}</div>`:''}
     <button class="secondary-button focus-toggle" data-action="toggle-workout-view">${showAllSets?'Back to current set':'View all sets & edit'}</button>
     ${showAllSets?`<section class="section stack">${session.exercises.map(exercise=>renderExercise(exercise,session)).join('')}</section>`:''}
@@ -1051,7 +1074,49 @@ function historyCard(session) {
     </div>
   `;
 }
-function renderHistoryDetail(session) {
+function renderWorkoutRecap(session){
+ if(!session){renderDashboard();return;}
+ const stats=sessionStats(session),progress=getWorkoutProgress(session),missing=progress.total-progress.completed;
+ app.innerHTML=`
+  ${header()}
+  <section class="today-hero workout-recap" aria-labelledby="recap-title">
+   <p class="eyebrow accent">Saved on this device</p>
+   <h1 id="recap-title" tabindex="-1">Workout saved</h1>
+   <p class="muted">${safeNote(session.name)} Day · ${formatDuration(session.startedAt,session.completedAt)}</p>
+   <div class="recap-numbers"><div><strong>${progress.completed}/${progress.total}</strong><span>Sets logged</span></div><div><strong>${stats.volume.toLocaleString('en-CA')} lb</strong><span>Logged volume</span></div></div>
+   <p class="${missing?'recap-unfinished':'muted'}">${missing?`${missing} unfinished ${missing===1?'set wasn’t':'sets weren’t'} counted as work.`:'All planned sets were logged.'}</p>
+   <button class="primary-button" data-history="${safeNote(session.id)}">Review sets</button>
+   <button class="secondary-button" data-page="home">Back to Today</button>
+  </section>
+  <section class="section recap-lifts" aria-label="Exercises logged">
+   <h2>Exercise recap</h2>
+   <ul>${session.exercises.map(e=>{
+    const done=e.logs.filter(s=>s.completed).length;
+    return `<li><span>${safeNote(e.name)}</span><span class="${done===e.logs.length?'accent':'muted'}">${done}/${e.logs.length} sets</span></li>`;
+   }).join('')}</ul>
+  </section>
+  ${navigation('workout')}`;
+}
+function historySetRow(session,exercise,set,index){
+ const bodyweight=exercise.weightMode==='bodyweight',unit=exercise.unit==='seconds'?'Seconds':'Reps';
+ const label='Set '+(index+1);
+ if(!set.completed)return `<div class="history-set-unlogged"><span>${label}</span><span>Not logged</span></div>`;
+ const result=(bodyweight?'Bodyweight':(set.weight??'—')+' lb')+' × '+(set.reps??'—')+' '+unit.toLowerCase();
+ return `<details class="history-set" data-history-index="${index}" data-history-exercise="${safeNote(exercise.id)}">
+  <summary aria-label="Correct ${safeNote(exercise.name)} set ${index+1}"><span>${label}</span><strong>${safeNote(result)}</strong><span class="history-edit-label">Edit</span></summary>
+  <form class="history-set-form" data-correction-form data-history-id="${safeNote(session.id)}" data-exercise="${safeNote(exercise.id)}" data-index="${index}" data-revision="${safeNote(session.revision??0)}">
+   <div class="focus-fields">
+    ${bodyweight?'':`<label>Weight (lb)<input name="weight" type="number" inputmode="decimal" required min="0" max="52.5" step="any" value="${safeNote(set.weight)}"></label>`}
+    <label>${unit}<input name="reps" type="number" inputmode="numeric" required min="1" step="1" value="${safeNote(set.reps)}"></label>
+   </div>
+   ${set.rir!=null?'<p class="muted">Changing the result clears the old effort rating for this set.</p>':''}
+   <p class="focus-error" role="alert" hidden></p>
+   <div class="row"><button type="submit" class="primary-button">Save correction</button><button type="button" class="secondary-button" data-action="cancel-correction">Cancel</button></div>
+  </form>
+ </details>`;
+}
+
+function renderHistoryDetail(session,{scroll=true,notice=''}={}) {
   const stats = sessionStats(session);
   const progress = getWorkoutProgress(session);
 
@@ -1059,9 +1124,9 @@ function renderHistoryDetail(session) {
     ${header()}
 
     <button class="secondary-button"
-      data-page="progress"
+      data-page="${historyFromRecap?'recap':'progress'}"
       style="margin-bottom:20px">
-      ← Workout history
+      ${historyFromRecap?'← Workout recap':'← Workout history'}
     </button>
 
     <p class="eyebrow accent">
@@ -1103,6 +1168,7 @@ function renderHistoryDetail(session) {
       </div>
     </section>
 
+    <p id="correction-status" class="accent" role="status">${safeNote(notice)}</p>
     <section class="section stack">
       ${session.notes ? `<div class="card" style="white-space:pre-wrap;overflow-wrap:anywhere">${safeNote(session.notes)}</div>` : ""}
       <h2 class="section-title">
@@ -1113,9 +1179,6 @@ function renderHistoryDetail(session) {
         const completed = exercise.logs.filter(
           set => set.completed
         ).length;
-
-        const bodyweight =
-          exercise.weightMode === 'bodyweight';
 
         return `
           <div class="card stack">
@@ -1140,66 +1203,7 @@ function renderHistoryDetail(session) {
             </p>
             ${exercise.notes ? `<p style="white-space:pre-wrap;overflow-wrap:anywhere">${safeNote(exercise.notes)}</p>` : ""}
 
-            <div style="
-              display:grid;
-              grid-template-columns:1fr 1fr 1fr 1fr;
-              gap:8px;
-              text-align:center;
-              font-size:11px;
-              color:var(--muted);
-              padding:10px 0;
-              border-bottom:1px solid var(--border);
-            ">
-              <span>SET</span>
-              <span>LOAD</span>
-              <span>
-                ${exercise.unit === 'seconds'
-                  ? 'SEC'
-                  : 'REPS'}
-              </span>
-              <span>DONE</span>
-            </div>
-
-            ${exercise.logs.map((set, index) => `
-              <div style="
-                display:grid;
-                grid-template-columns:1fr 1fr 1fr 1fr;
-                gap:8px;
-                text-align:center;
-                align-items:center;
-                padding:12px 0;
-                font-size:14px;
-                border-bottom:1px solid var(--border);
-                opacity:${set.completed ? 1 : 0.45};
-              ">
-                <span>${index + 1}</span>
-
-                <span>
-                  ${!set.completed
-                    ? '—'
-                    : bodyweight
-                      ? 'BW'
-                      : set.weight === null
-                        ? '—'
-                        : set.weight + ' lb'}
-                </span>
-
-                <span>
-                  ${set.completed
-                    ? set.reps ?? '—'
-                    : '—'}
-                </span>
-
-                <span style="
-                  color:${set.completed
-                    ? 'var(--accent)'
-                    : 'var(--muted)'};
-                  font-weight:700;
-                ">
-                  ${set.completed ? '✓' : '—'}
-                </span>
-              </div>
-            `).join('')}
+            <div class="history-set-list">${exercise.logs.map((set,index)=>historySetRow(session,exercise,set,index)).join('')}</div>
           </div>
         `;
       }).join('')}
@@ -1234,7 +1238,7 @@ function renderHistoryDetail(session) {
   `;
 
   currentPage = 'progress';
-  window.scrollTo(0, 0);
+  if(scroll)window.scrollTo(0, 0);
 }
 
 function renderProgress() {
@@ -1426,6 +1430,9 @@ function render(page = currentPage, scroll = true) {
     case 'workout':
       renderWorkout();
       break;
+    case 'recap':
+      renderWorkoutRecap(history.find(s=>s.id===recapSessionId));
+      break;
     case 'progress':
       renderProgress();
       break;
@@ -1490,10 +1497,39 @@ app.addEventListener('change',event=>{
  }
 });
 
+app.addEventListener('submit',async event=>{
+ const form=event.target;
+ if(!form.matches('[data-correction-form]'))return;
+ event.preventDefault();
+ if(busy||!form.reportValidity())return;
+ const {historyId,exercise,index,revision}=form.dataset;
+ const submit=form.querySelector('[type="submit"]');
+ busy=true;submit.disabled=true;
+ try{
+  await correctCompletedSet(historyId,{exerciseId:exercise,index:Number(index),revision:Number(revision),
+    reps:form.elements.reps.valueAsNumber,weight:form.elements.weight?.valueAsNumber});
+  history=await getCompletedSessions();
+  const latest=history.find(s=>s.id===historyId);
+  if(!latest){render('progress');return;}
+  renderHistoryDetail(latest,{scroll:false,notice:'Set corrected. Progress now uses the updated result.'});
+  const row=[...app.querySelectorAll('details[data-history-index]')].find(el=>el.dataset.historyIndex===index&&el.dataset.historyExercise===exercise);
+  row?.querySelector('summary')?.focus({preventScroll:true});
+ }catch(error){
+  if(error?.code==='stale-history'){
+   history=await getCompletedSessions();
+   const latest=history.find(s=>s.id===historyId);
+   if(latest)renderHistoryDetail(latest,{scroll:false,notice:error.message});else{render('progress');showError(error);}
+  }else{
+   const hint=form.querySelector('[role="alert"]');hint.textContent=error.message;hint.hidden=false;
+  }
+ }finally{busy=false;submit.disabled=false;}
+});
+
 app.addEventListener('click', async event => {
   const button = event.target.closest('button');
 
   if (!button) return;
+  if(button.matches('[data-correction-form] [type="submit"]'))return;
   if(button.dataset.action==='copy-weekly-review'){
     const value=weeklySummary({history,cardio,recovery,physique,previous:app.querySelector('#review-period').value==='previous'});
     const field=app.querySelector('#review-copy-fallback');
@@ -1517,8 +1553,23 @@ app.addEventListener('click', async event => {
     if(button.dataset.action==='toggle-workout-view'){
       showAllSets=!showAllSets;render('workout');return;
     }
+    if(button.dataset.action==='cancel-correction'){
+      const detail=button.closest('.history-set');
+      detail.querySelector('form').reset();
+      detail.querySelector('[role="alert"]').hidden=true;
+      detail.open=false;detail.querySelector('summary')?.focus();return;
+    }
+    if(button.dataset.pickExercise){
+      const session=getCurrentWorkout();
+      if(!session?.exercises.some(e=>e.id===button.dataset.pickExercise&&e.logs.some(set=>!set.completed)))return;
+      setFocusPick(session,button.dataset.pickExercise);
+      render('workout',false);app.querySelector('#focus-heading')?.focus({preventScroll:true});return;
+    }
     if(button.dataset.action==='undo-set'){
-      await undoLastSet();render('workout',false);
+      const session=getCurrentWorkout(),exerciseId=session?.undoSet?.exerciseId;
+      await undoLastSet();
+      if(exerciseId)setFocusPick(session,exerciseId);
+      render('workout',false);
       app.querySelector('#focus-heading')?.focus({preventScroll:true});
       return;
     }
@@ -1752,6 +1803,7 @@ if (button.dataset.action === 'restore-backup') {
     throw new Error('Workout not found.');
   }
 
+  historyFromRecap=currentPage==='recap';
   renderHistoryDetail(session);
   return;
 }
@@ -1835,29 +1887,12 @@ if (button.dataset.page) {
 
       const completedSession = await finishWorkout();
       clearDrafts(completedSession);
-
-history = await getCompletedSessions();
-
-const stats = sessionStats(completedSession);
-
-const duration = formatDuration(
-  completedSession.startedAt,
-  completedSession.completedAt
-);
-
-render('home');
-
-alert(
-  'WORKOUT COMPLETE!\n\n' +
-  completedSession.name + ' Day\n\n' +
-  'Duration: ' + duration + '\n' +
-  'Sets completed: ' + stats.sets + '\n' +
-  'Total volume: ' +
-  stats.volume.toLocaleString() + ' lb\n\n' +
-  'Great work. Stay consistent.'
-);
-
-return;
+      setFocusPick(completedSession,null);
+      history=await getCompletedSessions();
+      recapSessionId=completedSession.id;
+      render('recap');
+      app.querySelector('#recap-title')?.focus({preventScroll:true});
+      return;
     }
 
     if (button.dataset.action === 'discard') {
@@ -1870,6 +1905,7 @@ return;
       const discarded=getCurrentWorkout();
       await discardWorkout();
       clearDrafts(discarded);
+      setFocusPick(discarded,null);
       render('workout');
     }
   } catch (error) {

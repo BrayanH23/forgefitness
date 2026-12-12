@@ -281,3 +281,30 @@ export async function commitActiveWorkout(next,previous=null){
   tx.onabort=()=>reject(failure??tx.error??Error('The workout could not be saved.'));
  });
 }
+
+// Edit one saved result under the same IndexedDB lock as the revision check.
+export async function correctCompletedSet(id,{exerciseId,index,revision,reps,weight}={}){
+ if(typeof id!=='string'||typeof exerciseId!=='string'||!Number.isSafeInteger(index)||index<0||!Number.isSafeInteger(revision)||revision<0)throw Error('Select a saved set to correct.');
+ if(!Number.isSafeInteger(reps)||reps<1)throw Error('Enter a positive whole number of reps or seconds.');
+ const db=await openDatabase();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction('sessions','readwrite'),store=tx.objectStore('sessions');
+  const req=store.get(id);let failure,result;
+  tx.oncomplete=()=>resolve(result);
+  tx.onabort=()=>reject(failure??tx.error??Error('Could not save the correction.'));
+  req.onsuccess=()=>{try{
+   const session=req.result;
+   if(session?.status!=='completed'||(session.revision??0)!==revision)throw Object.assign(Error('Workout history changed. Check the latest set before editing again.'),{code:'stale-history'});
+   const exercise=session.exercises?.find(e=>e.id===exerciseId),set=exercise?.logs?.[index];
+   if(set?.completed!==true)throw Error('Only logged sets can be corrected.');
+   const weighted=exercise.weightMode!=='bodyweight';
+   if(weighted&&(!Number.isFinite(weight)||weight<0||weight>52.5))throw Error('Enter a weight from 0 to 52.5 lb.');
+   if(set.reps===reps&&(!weighted||set.weight===weight)){result=session;return;}
+   set.reps=reps;
+   if(weighted)set.weight=weight;
+   delete set.rir;
+   session.revision=revision+1;
+   store.put(session);result=session;
+  }catch(error){failure=error;tx.abort();}};
+ });
+}
