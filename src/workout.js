@@ -1,4 +1,4 @@
-import { program, exercises } from './program.js';
+import { allWorkouts, exercises } from './program.js';
 
 import { startRest,changeRestState } from './restTimer.js';
 import { commitActiveWorkout,getActiveSession } from './db.js';
@@ -37,7 +37,7 @@ export function startWorkout(workoutId) {
       return getCurrentWorkout();
     }
 
-    const template = program.find(
+    const template = allWorkouts.find(
       workout => workout.id === workoutId
     );
 

@@ -1,6 +1,6 @@
 import { renderProgressSpotlight } from './progressSpotlight.js';
 import { mountRestTimer, restMs } from './restTimer.js';
-import { weekdays, defaultWeek, weekdayIndex, weekId, validWeek, shiftWorkout } from './trainingWeek.js';
+import { weekdays, trainingPlans, planForWeek, validPlan, scheduleKey, weekProgress, weekdayIndex, weekId, validWeek, shiftWorkout } from './trainingWeek.js';
 import { weeklySummary } from './weeklyReview.js';
 import { buildCoach, coachHighlights } from './coach.js';
 import { MEASUREMENTS, ANGLES, MAX_PHOTOS, validatePhysique, validatePhoto, physiqueHistory, photoHistory, physiqueStats, compressPhoto } from './physique.js';
@@ -8,7 +8,7 @@ import { validateCardio, cardioHistory, cardioWeek, elapsedMinutes, CARDIO_GOAL 
 import { dayKey, groups, validateRecovery, recoveryHistory, guidance } from './recovery.js';
 import { analyzePerformance } from './performance.js';
 
-import { program, exercises } from './program.js';
+import { allWorkouts, exercises } from './program.js';
 
 import {
   getRecommendation,
@@ -71,14 +71,18 @@ function setFocusPick(session,exerciseId){
  focusPick=exerciseId?{sessionId:session.id,exerciseId}:null;
  try{if(focusPick)sessionStorage.setItem(focusPickKey,JSON.stringify(focusPick));else sessionStorage.removeItem(focusPickKey);}catch{}
 }
-const weekKey=()=> 'training-schedule:'+weekId();
+const weekPlan=(id=weekId())=>planForWeek(scheduleSettings,id);
+const weekKey=(plan=weekPlan(),id=weekId())=>scheduleKey(plan.id,id);
+const nextWeekId=()=>{const date=new Date();date.setDate(date.getDate()+7);return weekId(date);};
+const displayWorkout=workout=>String(workout.name??'Workout')+(String(workout.workoutId??workout.id).startsWith('full-body-')?'':' Day');
 function thisWeek(){
- const saved=scheduleSettings.get(weekKey());
- return validWeek(saved)?saved:defaultWeek;
+ const id=weekId(),plan=weekPlan(id),saved=scheduleSettings.get(weekKey(plan,id));
+ return validWeek(saved,plan.id)?saved:plan.week;
 }
 async function loadSchedules(){
  scheduleSettings=new Map((await getAllSettings())
-  .filter(({key,value})=>key.startsWith('training-schedule:')&&validWeek(value))
+  .filter(({key,value})=>/^training-plan:\d{4}-\d{2}-\d{2}$/.test(key)?validPlan(value):
+    /^training-schedule:(full-body:)?\d{4}-\d{2}-\d{2}$/.test(key)&&validWeek(value,key.includes('full-body:')?'full-body':'pplul'))
   .map(({key,value})=>[key,value]));
 }
 function scheduleShiftContext(){
@@ -195,7 +199,7 @@ function formatDate(value) {
 
 function getToday() {
   const date = new Date(),dayIndex=weekdayIndex(date);
-  const workout=program.find(w=>w.id===thisWeek()[dayIndex])??null;
+  const workout=allWorkouts.find(w=>w.id===thisWeek()[dayIndex])??null;
   return {date,dayIndex,workout};
 }
 
@@ -331,7 +335,8 @@ function renderCardio(){
 setInterval(()=>{const el=document.querySelector('#cardio-clock');if(el&&cardioTimer)el.textContent=elapsedMinutes(cardioTimer)+' min';},1000);
 function coachCard(weekly=false){
  const advice=buildCoach({history,recovery,cardio,physique,workout:getToday().workout});
- return `<section class="section"><details class="card"><summary style="color:var(--accent)">STRYVEX Coach · ${weekly?'Weekly review':safeNote(advice.title)}</summary><div class="stack" style="margin-top:14px">${weekly?`<p>Strength: ${advice.weekly.strength}/5 · Cardio: ${advice.weekly.cardio}/3</p><p>Recovery: ${advice.weekly.recovery} check-ins</p><p>${safeNote(advice.weekly.weight)}</p><label>Summary period<select id="review-period" style="width:100%;padding:10px;background:var(--surface-raised);color:inherit"><option value="current">This week</option><option value="previous">Last completed week</option></select></label><button class="secondary-button" data-action="copy-weekly-review">Copy weekly summary</button><p id="review-copy-status" class="muted" role="status"></p><p class="muted" style="font-size:12px">Paste into ChatGPT for recommendations. No photos or automatic sharing.</p><textarea id="review-copy-fallback" hidden readonly style="width:100%;min-height:160px"></textarea>`:coachHighlights(advice).map(p=>'<p>'+safeNote(p)+'</p>').join('')}<p class="muted" style="font-size:12px">Advisory only · No automatic changes</p></div></details></section>`;
+ const plan=weekPlan(),done=weekProgress(plan,getWeeklyHistory()).completed;
+ return `<section class="section"><details class="card"><summary style="color:var(--accent)">STRYVEX Coach · ${weekly?'Weekly review':safeNote(advice.title)}</summary><div class="stack" style="margin-top:14px">${weekly?`<p>Strength: ${done}/${plan.days} (${plan.label}) · Cardio: ${advice.weekly.cardio}/3</p><p>Recovery: ${advice.weekly.recovery} check-ins</p><p>${safeNote(advice.weekly.weight)}</p><label>Summary period<select id="review-period" style="width:100%;padding:10px;background:var(--surface-raised);color:inherit"><option value="current">This week</option><option value="previous">Last completed week</option></select></label><button class="secondary-button" data-action="copy-weekly-review">Copy weekly summary</button><p id="review-copy-status" class="muted" role="status"></p><p class="muted" style="font-size:12px">Paste into ChatGPT for recommendations. No photos or automatic sharing.</p><textarea id="review-copy-fallback" hidden readonly style="width:100%;min-height:160px"></textarea>`:coachHighlights(advice).map(p=>'<p>'+safeNote(p)+'</p>').join('')}<p class="muted" style="font-size:12px">Advisory only · No automatic changes</p></div></details></section>`;
 }
 // Decorative and local: the plate never affects layout or input targets.
 function studioPlate(){
@@ -376,11 +381,12 @@ function renderDashboard() {
   const active = getCurrentWorkout();
   const weekly = getWeeklyHistory();
   const stats = getStats(weekly);
+  const plan=weekPlan(),planProgress=weekProgress(plan,weekly);
   const progress = getWorkoutProgress(active);
   const alreadyDone=workout&&weekly.some(s=>s.workoutId===workout.id);
   const completedDays = new Set(weekly.map(s=>(new Date(s.completedAt).getDay()+6)%7));
   const mode=active?'Workout in progress':alreadyDone?'Completed this week':workout?'Strength training':'Recovery day';
-  const name=active?active.name+' Day':workout?workout.name+' Day':'Rest Day';
+  const name=active||workout?displayWorkout(active||workout):'Rest Day';
   const action=active?'Resume workout':workout&&!alreadyDone?'Start workout':'View training plan';
   const actionAttr=active||!workout||alreadyDone?'data-page="workout"':`data-start="${safeNote(workout.id)}"`;
   const cardioStats=cardioWeek(cardio);
@@ -396,12 +402,13 @@ function renderDashboard() {
             <p class="eyebrow accent">${mode}</p>
             <h1 id="today-title">${safeNote(name)}</h1>
             <p class="muted">${active?`${progress.completed} of ${progress.total} sets logged`:workout?safeNote(workout.muscles):'Take a break or keep it light.'}</p>
-            ${active?progressBar(progress.percentage):workout?`<p class="today-meta"><span>${workout.exercises.length} exercises</span><span>45–60 min</span></p>`:''}
+            ${active?progressBar(progress.percentage):workout?`<p class="today-meta"><span>${workout.exercises.length} exercises</span><span>${plan.duration}</span></p>`:''}
           </div>
           <button class="primary-button" ${actionAttr}>${action}<span aria-hidden="true">→</span></button>
         </div>
         <section class="studio-week" aria-labelledby="studio-week-title">
-          <div class="row between"><h2 id="studio-week-title">This week</h2><span class="muted">${weekly.length} / 5 workouts</span></div>
+          <div class="row between"><h2 id="studio-week-title">This week</h2><span class="muted">${planProgress.completed} / ${plan.days} workouts</span></div>
+          <p class="week-plan-label muted">${plan.label}${planProgress.other?' · '+planProgress.other+' from another plan also logged':''}</p>
           <ol class="studio-week-days">${['M','T','W','T','F','S','S'].map((label,index)=>{
             const done=completedDays.has(index), current=index===dayIndex, planned=!!schedule[index];
             return `<li class="${done?'day-done':''}" ${current?'aria-current="date"':''}><span aria-hidden="true">${label}</span><span class="studio-day-mark" aria-hidden="true">${done?'✓':planned?'•':'–'}</span><span class="sr-only">${weekdays[index]}, ${done?'workout logged':planned?'scheduled':'rest'}</span></li>`;
@@ -428,18 +435,22 @@ function renderDashboard() {
 function renderWorkout() {
   const active=getCurrentWorkout();
   if(active){renderActiveWorkout(active);return;}
-  const {dayIndex}=getToday(),schedule=thisWeek(),ctx=scheduleShiftContext();
+  const {dayIndex}=getToday(),schedule=thisWeek(),ctx=scheduleShiftContext(),plan=weekPlan(),nextPlan=weekPlan(nextWeekId());
   app.innerHTML = `
     ${header()}
-    <div class="studio-page-heading"><p class="eyebrow accent">This week</p><h1>Training plan</h1><p class="muted">Push · Pull · Legs · Upper · Lower</p></div>
+    <div class="studio-page-heading"><p class="eyebrow accent">This week</p><h1>Training plan</h1><p class="muted">${plan.description}</p></div>
+    <fieldset class="routine-switch"><legend>Plan for this week</legend>
+      <div class="routine-options">${Object.values(trainingPlans).map(option=>`<button type="button" class="secondary-button" data-week-plan="${option.id}" aria-pressed="${plan.id===option.id}"><strong>${option.label}</strong><span>${option.days} days</span></button>`).join('')}</div>
+      <p class="muted">${plan.id==='full-body'?'Full Body starts on Mon, Wed, Fri. Future weeks default to PPLUL unless you change them.':'Choose Full Body when you have less time.'} Changing plans keeps your workout history.</p>
+    </fieldset>
     <section class="studio-plan" aria-label="Weekly workouts">
       ${schedule.map((workoutId,day)=>{
-        const workout=program.find(w=>w.id===workoutId);
+        const workout=allWorkouts.find(w=>w.id===workoutId);
         if(!workout)return '';
         const done=ctx.done.includes(workoutId);
         const options=weekdays.flatMap((name,to)=>shiftWorkout(schedule,day,to,ctx)?[`<option value="${to}">${name}</option>`]:[]);
         return `<details class="studio-plan-item" name="weekly-workouts" ${day===dayIndex&&!done?'open':''}>
-          <summary><span class="plan-day">${weekdays[day].slice(0,3)}</span><span><strong>${workout.name} Day</strong><small>${done?'Completed':day===dayIndex?'Scheduled today':workout.exercises.length+' exercises'}</small></span></summary>
+          <summary><span class="plan-day">${weekdays[day].slice(0,3)}</span><span><strong>${displayWorkout(workout)}</strong><small>${done?'Completed':day===dayIndex?'Scheduled today':day<dayIndex?'Earlier this week':workout.exercises.length+' exercises'}</small></span></summary>
           <div class="studio-plan-body stack"><p class="muted">${workout.muscles} · ${workout.exercises.reduce((sum,e)=>sum+e.sets,0)} sets</p>
           <button class="${done?'secondary':'primary'}-button" data-start="${workout.id}">${done?'Repeat':'Start'} ${workout.name} <span aria-hidden="true">→</span></button>
           ${options.length?`<details class="plan-reschedule"><summary>Reschedule</summary><div class="week-move"><select aria-label="Move ${workout.name} to" data-week-day="${day}"><option value="">Choose a day</option>${options.join('')}</select><button class="secondary-button" data-move-workout="${day}">Move</button></div></details>`:''}</div>
@@ -448,6 +459,12 @@ function renderWorkout() {
     </section>
     <p class="studio-plan-note muted">Moving a workout shifts later sessions. Completed workouts stay put.</p>
     ${scheduleSettings.has(weekKey())?'<button class="secondary-button" data-action="reset-week">Reset schedule</button>':''}
+    <details class="progress-details next-week-picker" id="next-week-plan">
+      <summary>Next week’s plan · ${nextPlan.label}</summary>
+      <fieldset class="routine-switch"><legend>Plan for next week</legend><div class="routine-options">
+      ${Object.values(trainingPlans).map(option=>`<button type="button" class="secondary-button" data-week-plan="${option.id}" data-plan-period="next" aria-pressed="${nextPlan.id===option.id}"><strong>${option.label}</strong><span>${option.days} days</span></button>`).join('')}
+      </div></fieldset>
+    </details>
     ${navigation('workout')}`;
 }
 
@@ -939,7 +956,7 @@ function renderActiveWorkout(session) {
     <div class="workout-brand">${header('<button class="quiet-button workout-exit" data-page="home">Back to Home</button>')}</div>
     <section class="workout-status" aria-labelledby="workout-title">
       <div class="row between">
-        <div><p class="eyebrow accent">Live session</p><h1 id="workout-title">${safeNote(session.name)} Day</h1></div>
+        <div><p class="eyebrow accent">Live session</p><h1 id="workout-title">${safeNote(displayWorkout(session))}</h1></div>
         <span class="workout-clock" id="workout-duration" aria-label="Elapsed workout time">${formatDuration(session.startedAt)}</span>
       </div>
       <div class="row workout-total"><span>${progress.completed}/${progress.total} sets</span>${setMeter(progress)}</div>
@@ -974,7 +991,7 @@ function renderActiveWorkout(session) {
 function historyCard(session) {
   const stats=sessionStats(session);
   return `<button class="studio-history-row" data-history="${safeNote(session.id)}">
-    <span><strong>${safeNote(session.name)} Day</strong><small>${formatDate(session.completedAt)}</small></span>
+    <span><strong>${safeNote(displayWorkout(session))}</strong><small>${formatDate(session.completedAt)}</small></span>
     <span class="history-row-meta"><span>${stats.sets} sets · ${formatDuration(session.startedAt,session.completedAt)}</span><span class="history-row-arrow" aria-hidden="true">›</span></span>
   </button>`;
 }
@@ -993,7 +1010,7 @@ function renderWorkoutRecap(session){
    </div>
    <p class="eyebrow accent">Saved on this device</p>
    <h1 id="recap-title" tabindex="-1">Workout saved</h1>
-   <p class="muted">${safeNote(session.name)} Day · ${formatDuration(session.startedAt,session.completedAt)}</p>
+   <p class="muted">${safeNote(displayWorkout(session))} · ${formatDuration(session.startedAt,session.completedAt)}</p>
    <div class="recap-numbers"><div><strong>${progress.completed}/${progress.total}</strong><span>Sets logged</span></div><div><strong>${stats.volume.toLocaleString('en-CA')} lb</strong><span>Logged volume</span></div></div>
    <p class="${missing?'recap-unfinished':'muted'}">${missing?`${missing} unfinished ${missing===1?'set wasn’t':'sets weren’t'} counted as work.`:'All planned sets were logged.'}</p>
    <button class="primary-button" data-page="home">Back to Today</button>
@@ -1045,7 +1062,7 @@ function renderHistoryDetail(session,{scroll=true,notice=''}={}) {
     </p>
 
     <h1 style="margin-top:8px">
-      ${safeNote(session.name)} Day
+      ${safeNote(displayWorkout(session))}
     </h1>
 
     <p class="muted" style="margin-top:8px">
@@ -1246,7 +1263,7 @@ function renderProfile() {
       <p class="muted profile-privacy">Keep exports somewhere safe. Backups are not encrypted and include any progress photos you’ve saved.</p>
     </section>
     <details class="progress-details"><summary>Training plan &amp; equipment</summary>
-      <div class="profile-equipment stack"><p>Push · Pull · Legs · Upper · Lower</p><p class="muted">5 workouts per week · 45–60 minutes per session</p><p class="muted">Adjustable dumbbells (52.5 lb each), adjustable bench, treadmill and bike.</p></div>
+      <div class="profile-equipment stack"><p>Push · Pull · Legs · Upper · Lower</p><p class="muted">5 workouts per week, or switch to 3 full-body sessions in Training plan</p><p class="muted">Adjustable dumbbells (52.5 lb each), adjustable bench, treadmill and bike.</p></div>
     </details>
     ${navigation('profile')}
   `;
@@ -1386,7 +1403,7 @@ app.addEventListener('click', async event => {
   if (!button) return;
   if(button.matches('[data-correction-form] [type="submit"]'))return;
   if(button.dataset.action==='copy-weekly-review'){
-    const value=weeklySummary({history,cardio,recovery,physique,previous:app.querySelector('#review-period').value==='previous'});
+    const value=weeklySummary({history,cardio,recovery,physique,previous:app.querySelector('#review-period').value==='previous',planByWeek:id=>weekPlan(id)});
     const field=app.querySelector('#review-copy-fallback');
     const status=app.querySelector('#review-copy-status');
     field.value=value;
@@ -1480,6 +1497,17 @@ app.addEventListener('click', async event => {
       const last=latestEffortSet(getCurrentWorkout());if(!last)return;
       await updateSet(last.exercise.id,last.index,{rir:button.dataset.rir==='clear'?null:Number(button.dataset.rir)});
       render('workout',false);
+      return;
+    }
+    if(button.dataset.weekPlan){
+      const upcoming=button.dataset.planPeriod==='next',id=upcoming?nextWeekId():weekId(),choice=button.dataset.weekPlan;
+      if(!validPlan(choice)||choice===weekPlan(id).id)return;
+      if(await loadWorkout()){render('workout');return;}
+      const key='training-plan:'+id;
+      await saveSetting(key,choice);scheduleSettings.set(key,choice);
+      render('workout',false);
+      if(upcoming)app.querySelector('#next-week-plan').open=true;
+      app.querySelector(`[data-week-plan="${choice}"]${upcoming?'[data-plan-period=next]':':not([data-plan-period])'}`)?.focus({preventScroll:true});
       return;
     }
     if(button.dataset.moveWorkout!==undefined||button.dataset.action==='reset-week'){

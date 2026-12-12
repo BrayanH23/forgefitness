@@ -89,3 +89,19 @@ test('performance points expose the exact completed sets with their original num
  assert.equal(point.weight,47.25);
  assert.deepEqual(point.loggedSets,[{number:1,reps:10,weight:42.5},{number:3,reps:8,weight:47.25}]);
 });
+
+test('full-body plan can shift independently and counts only its own distinct workouts',async()=>{
+ const {fullBodyWeek,validWeek,validPlan,shiftWorkout,trainingPlans,weekProgress,planForWeek,scheduleKey}=await import('../src/trainingWeek.js');
+ assert(validPlan('full-body'));assert(!validPlan('constructor'));
+ assert(validWeek(fullBodyWeek,'full-body'));assert(!validWeek(fullBodyWeek,'pplul'));
+ assert.deepEqual(shiftWorkout(fullBodyWeek,2,3,{today:2,done:['full-body-a']}),['full-body-a',null,null,'full-body-b','full-body-c',null,null]);
+ assert.equal(shiftWorkout(fullBodyWeek,0,1,{done:['full-body-a']}),null);
+ const id='2026-12-07', settings=new Map([['training-plan:'+id,'full-body']]);
+ assert.equal(planForWeek(settings,id).days,3);
+ assert.equal(planForWeek(settings,'2026-12-14').days,5);
+ assert.equal(scheduleKey('pplul',id),'training-schedule:'+id);
+ assert.equal(scheduleKey('full-body',id),'training-schedule:full-body:'+id);
+ assert.deepEqual(weekProgress(trainingPlans['full-body'],[{workoutId:'push'},{workoutId:'full-body-a'},{workoutId:'full-body-a'}]),{completed:1,other:1});
+ assert.equal(trainingPlans['full-body'].workouts.length,3);
+ assert(trainingPlans['full-body'].workouts.every(w=>w.exercises.length===4&&w.exercises.reduce((n,e)=>n+e.sets,0)===10));
+});

@@ -718,3 +718,11 @@ body>#forge-rest-timer{position:fixed;bottom:calc(82px + env(safe-area-inset-bot
 .trend-set-list { list-style:none; padding:0; margin:6px 0 0; }
 .trend-set-list li { display:flex; justify-content:space-between; gap:8px; padding:4px 0; border-top:1px solid #373e35; }
 .trend-set-list span { color:var(--muted); }
+.routine-switch{margin:0 0 19px;padding:9px 0 0;border:0;min-width:0}
+.routine-switch legend{padding:0;font-size:.85rem;font-weight:700;color:var(--text)}
+.routine-options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.routine-options button{display:grid;gap:2px;min-height:57px;padding:8px;text-align:left;border:1px solid var(--border)}
+.routine-options button span{color:var(--muted);font-size:.75rem}
+.routine-options button[aria-pressed=true]{border-color:#789955;background:#222d20}
+.routine-options button[aria-pressed=true] strong{color:var(--accent)}
+.routine-switch p,.week-plan-label{font-size:.75rem;margin-top:7px}
