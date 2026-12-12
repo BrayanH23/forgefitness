@@ -215,6 +215,17 @@ export function updateSet(
 
     if (!set.completed) delete set.rir;
 
+    if ('rir' in changes) {
+      const value = changes.rir;
+      if (value === null) delete set.rir;
+      else {
+        if (!set.completed || exercise.unit === 'seconds' || !Number.isInteger(value) || value < 0 || value > 5) {
+          throw new Error('Choose 0 to 5 reps left for a completed set.');
+        }
+        set.rir = value;
+      }
+    }
+
     if (set.completed) {
       validateSet(exercise, set);
 

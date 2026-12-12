@@ -295,3 +295,22 @@ details.card:not([open]) > summary { margin-block:-5px; }
 input[type=number] { font-variant-numeric:tabular-nums; }
 #review-copy-status:empty { display:none; }
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { transition:none!important; animation:none!important; scroll-behavior:auto!important; } }
+
+/* Focused workout mode and the editable weekly plan. */
+.focus-card{border-color:#42512e;margin-bottom:10px;scroll-margin-top:12px}
+.focus-card h2{font-size:clamp(1.3rem,5vw,1.7rem)}
+.focus-entry,.focus-fields{min-width:0}
+.focus-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px}
+.focus-fields label{display:grid;gap:4px;color:var(--muted);font-size:.83rem}
+.focus-fields input{min-width:0;width:100%;font-size:18px;min-height:48px}
+.focus-target{color:var(--accent);font-size:.87rem;line-height:1.45}
+.focus-toggle{width:100%;margin-top:5px}
+#focus-rest:empty{display:none}
+#focus-rest #forge-rest-timer{position:static!important;margin:0!important;max-width:none!important;box-shadow:none!important}
+#focus-rest[data-resting] + .focus-entry{display:none}
+.focus-effort summary{cursor:pointer;color:var(--accent);padding:10px 0;min-height:44px}
+.effort-buttons{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:9px 0}
+.effort-buttons button{min-height:44px;padding:4px}
+.effort-buttons button[aria-pressed=true]{color:var(--bg);background:var(--accent)}
+.week-move{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.week-move select{min-width:0;min-height:44px;padding:8px;color:var(--text,#fff);background:var(--surface-raised);border:1px solid var(--border);border-radius:10px;font-size:16px}

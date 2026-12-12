@@ -3,6 +3,16 @@ let remaining = 120;
 let running = false;
 let interval = null;
 let panel = null;
+let mount = null;
+
+export function mountRestTimer(node = null) {
+  mount = node;
+  if (!panel) return;
+  mount?.toggleAttribute('data-resting',remaining>0);
+  (mount || document.body).appendChild(panel);
+  panel.hidden = !mount && !document.querySelector('.nav-item.active[data-page="workout"], button.active[data-page="workout"]');
+}
+
 
 function formatTime(seconds) {
   const minutes = Math.floor(seconds / 60);
@@ -19,6 +29,7 @@ function updateTimer() {
   }
 
   if (!panel) return;
+  mount?.toggleAttribute('data-resting',remaining>0);
 
   panel.querySelector('#forge-rest-time').textContent =
     formatTime(remaining);
@@ -32,10 +43,9 @@ function updateTimer() {
 
     panel.querySelector('#forge-rest-status').textContent =
       'READY FOR YOUR NEXT SET';
+    panel.querySelector('#forge-rest-skip').textContent='Next set →';
 
-    if (navigator.vibrate) {
-      navigator.vibrate(200);
-    }
+    if (!panel.hidden && navigator.vibrate) navigator.vibrate(200);
   }
 }
 
@@ -123,7 +133,7 @@ function createPanel() {
 
   skip.onclick = stopRestTimer;
 
-  document.body.appendChild(panel);
+  (mount || document.body).appendChild(panel);
 }
 
 function adjustRest(seconds) {
@@ -169,6 +179,7 @@ export function startRestTimer(seconds = 120) {
 
   panel.querySelector('#forge-rest-status').textContent =
     'REST TIMER';
+  panel.querySelector('#forge-rest-skip').textContent='Skip rest →';
 
   updateTimer();
   interval = setInterval(updateTimer, 250);
@@ -179,6 +190,7 @@ export function stopRestTimer() {
 
   running = false;
   remaining = 0;
+  mount?.removeAttribute('data-resting');
 
   if (panel) {
     panel.remove();

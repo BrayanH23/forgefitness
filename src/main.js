@@ -1,3 +1,5 @@
+import { mountRestTimer } from './restTimer.js';
+import { weekdays, defaultWeek, weekdayIndex, weekId, validWeek, shiftWorkout } from './trainingWeek.js';
 import { weeklySummary } from './weeklyReview.js';
 import { buildCoach, coachHighlights } from './coach.js';
 import { MEASUREMENTS, ANGLES, MAX_PHOTOS, validatePhysique, validatePhoto, physiqueHistory, photoHistory, physiqueStats, compressPhoto } from './physique.js';
@@ -53,6 +55,21 @@ let cardioTimer=null;
 let currentPage = 'home';
 let busy = false;
 let lastBackup = null;
+let scheduleSettings = new Map();
+let showAllSets = false;
+const weekKey=()=> 'training-schedule:'+weekId();
+function thisWeek(){
+ const saved=scheduleSettings.get(weekKey());
+ return validWeek(saved)?saved:defaultWeek;
+}
+async function loadSchedules(){
+ scheduleSettings=new Map((await getAllSettings())
+  .filter(({key,value})=>key.startsWith('training-schedule:')&&validWeek(value))
+  .map(({key,value})=>[key,value]));
+}
+function scheduleShiftContext(){
+ return {today:weekdayIndex(),done:getWeeklyHistory().map(x=>x.workoutId),active:getCurrentWorkout()?.workoutId};
+}
 
 function formatDuration(startedAt, completedAt = null) {
   const start = new Date(startedAt).getTime();
@@ -175,14 +192,9 @@ function formatDate(value) {
 }
 
 function getToday() {
-  const date = new Date();
-  const dayIndex = (date.getDay() + 6) % 7;
-
-  return {
-    date,
-    dayIndex,
-    workout: program[dayIndex] || null,
-  };
+  const date = new Date(),dayIndex=weekdayIndex(date);
+  const workout=program.find(w=>w.id===thisWeek()[dayIndex])??null;
+  return {date,dayIndex,workout};
 }
 
 function getWeekStart() {
@@ -325,6 +337,7 @@ function renderDashboard() {
   const weekly = getWeeklyHistory();
   const stats = getStats(weekly);
   const progress = getWorkoutProgress(active);
+  const alreadyDone=workout&&weekly.some(s=>s.workoutId===workout.id);
 
   const completedDays = new Set(
     weekly.map(session =>
@@ -355,7 +368,7 @@ function renderDashboard() {
           ${active
             ? 'In progress'
             : workout
-              ? 'Strength training'
+              ? (alreadyDone?'Completed this week':'Strength training')
               : 'Recovery'}
         </p>
 
@@ -394,12 +407,12 @@ function renderDashboard() {
         <button class="primary-button"
           ${active
             ? 'data-page="workout"'
-            : workout
+            : workout && !alreadyDone
               ? `data-start="${workout.id}"`
               : 'data-page="workout"'}>
           ${active
             ? 'Resume workout →'
-            : workout
+            : workout && !alreadyDone
               ? 'Start workout →'
               : 'View training plan →'}
         </button>
@@ -449,7 +462,7 @@ function renderDashboard() {
                     border-radius:10px;
                     padding:12px 0;
                   ">
-                    ${done ? '✓' : index < 5 ? '○' : '—'}
+                    ${done ? '✓' : thisWeek()[index] ? '○' : '—'}
                   </div>
                 </div>
               `;
@@ -517,10 +530,19 @@ function renderWorkout() {
     </p>
 
     <section class="section stack">
-      ${program.map(workout => `
+      <div class="section-title row between"><h2>This week</h2>
+        ${scheduleSettings.has(weekKey())?'<button class="secondary-button" data-action="reset-week">Reset schedule</button>':''}
+      </div>
+      <p class="muted">Move a workout to a later day and the remaining sessions shift with it. Completed workouts stay put.</p>
+      ${thisWeek().map((workoutId,day)=>{
+        const workout=program.find(w=>w.id===workoutId);
+        if(!workout)return '';
+        const ctx=scheduleShiftContext(),done=ctx.done.includes(workoutId);
+        const options=weekdays.flatMap((name,to)=>shiftWorkout(thisWeek(),day,to,ctx)?[`<option value="${to}">${name}</option>`]:[]);
+        return `
         <div class="card stack">
           <p class="eyebrow accent">
-            ${workout.day}
+            ${weekdays[day]}
           </p>
 
           <h2>${workout.name} Day</h2>
@@ -537,10 +559,15 @@ function renderWorkout() {
 
           <button class="primary-button"
             data-start="${workout.id}">
-            Start ${workout.name} →
+            ${done?'Repeat':'Start'} ${workout.name} →
           </button>
-        </div>
-      `).join('')}
+          ${done?'<p class="muted">Completed this week</p>':''}
+          ${options.length?`<div class="week-move">
+            <select aria-label="Move ${workout.name} to" data-week-day="${day}"><option value="">Move to…</option>${options.join('')}</select>
+            <button class="secondary-button" data-move-workout="${day}">Move</button>
+          </div>`:''}
+        </div>`;
+      }).join('')}
     </section>
 
     ${navigation('workout')}
@@ -677,7 +704,7 @@ function renderRecommendation(exercise, workoutId) {
             </div>
           ` : ''}
 
-          ${advice.target !== null ? `
+          ${advice.plan ? `<div class="focus-target">Set targets<br><strong>${advice.plan.join(' / ')}</strong></div>` : advice.target !== null ? `
             <div>
               <p class="muted" style="
                 font-size:11px;
@@ -907,6 +934,55 @@ function renderExercise(exercise, workoutId) {
   `;
 }
 
+function focusSet(session){
+ for(const exercise of session.exercises){
+  const index=exercise.logs.findIndex(set=>!set.completed);
+  if(index>=0)return {exercise,index};
+ }
+ return null;
+}
+
+function latestEffortSet(session){
+ const candidates=session.exercises
+  .filter(e=>e.unit!=='seconds'&&e.logs.length&&e.logs.every(s=>s.completed))
+  .map(exercise=>({exercise,index:exercise.logs.length-1}))
+  .sort((a,b)=>Date.parse(b.exercise.logs[b.index].completedAt)-Date.parse(a.exercise.logs[a.index].completedAt));
+ const last=session.exercises.flatMap(e=>e.logs).filter(s=>s.completed)
+  .sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt))[0];
+ return candidates.find(({exercise,index})=>exercise.logs[index]===last)??null;
+}
+
+function renderFocusSet(session){
+ const current=focusSet(session),effort=latestEffortSet(session);
+ const effortMarkup=effort?`<details class="focus-effort"><summary>${effort.exercise.logs[effort.index].rir==null?'Log effort (optional)':'Effort: '+effort.exercise.logs[effort.index].rir+' reps left'}</summary>
+  <p class="muted">How many more good reps could you have done on your last set of ${safeNote(effort.exercise.name)}?</p>
+  <div class="effort-buttons">${[0,1,2,3,4,5].map(n=>`<button class="secondary-button" data-rir="${n}" aria-label="${n} reps left" aria-pressed="${effort.exercise.logs[effort.index].rir===n}">${n}</button>`).join('')}</div>
+  ${effort.exercise.logs[effort.index].rir==null?'':'<button class="secondary-button" data-rir="clear">Clear effort</button>'}</details>`:'';
+ if(!current)return `<section class="section card stack focus-card"><p class="accent">All sets logged</p>${effortMarkup}</section>`;
+ const {exercise,index}=current,set=exercise.logs[index];
+ const bodyweight=exercise.weightMode==='bodyweight',unit=exercise.unit==='seconds'?'Seconds':'Reps';
+ const previous=exercise.previous?.sets?.[index];
+ const advice=getRecommendation(exercise,history,session.workoutId);
+ const field=(name,label,value,options)=>`<label>${label}<input type="number" data-field="${name}" data-exercise="${safeNote(exercise.id)}" data-index="${index}" value="${value??''}" ${options}></label>`;
+ const check=recovery.find(x=>x.date===dayKey());
+ const cautious=check&&(check.sleep<6||check.energy<=2||check.quality<=2||check.stress>=4);
+ const hint=cautious?'Your recovery check-in suggests taking it easier today.':advice.plan?.[index]!=null
+  ?`${advice.plan[index]} ${unit.toLowerCase()} for this set · ${advice.plan.join(' / ')} overall`
+  :advice.message;
+ return `<section class="section card stack focus-card" aria-label="Current set">
+  <p class="eyebrow accent">Set ${index+1} of ${exercise.logs.length}</p>
+  <h2 id="focus-heading" tabindex="-1">${safeNote(exercise.name)}</h2>
+  <p class="muted">${previous?`Last time, set ${index+1}: ${bodyweight?'':previous.weight+' lb × '}${previous.reps} ${unit.toLowerCase()}`:'No saved result for this set yet.'}</p>
+  <p class="focus-target">${safeNote(hint)}</p>
+  <div id="focus-rest"></div>
+  <div class="focus-entry stack">
+    <div class="focus-fields">${bodyweight?'':field('weight',weightLabel(exercise),set.weight,'inputmode="decimal" min="0" max="52.5" step="any"')}${field('reps',unit,set.reps,'inputmode="numeric" min="1" step="1"')}</div>
+    <button class="primary-button" data-focus-log>Log set &amp; rest</button>
+  </div>
+  ${effortMarkup}
+ </section>`;
+}
+
 function renderActiveWorkout(session) {
   const progress = getWorkoutProgress(session);
 
@@ -921,6 +997,8 @@ function renderActiveWorkout(session) {
       ${safeNote(session.name)} Day
     </h1>
 
+    ${showAllSets?'':renderFocusSet(session)}
+    <button class="secondary-button focus-toggle" data-action="toggle-workout-view">${showAllSets?'Back to current set':'View all sets & edit'}</button>
     <section class="section">
       <div class="card stack">
         <div class="row between">
@@ -978,11 +1056,9 @@ function renderActiveWorkout(session) {
       </div>
     </section>
 
-    <section class="section stack">
-      ${session.exercises.map(exercise =>
-  renderExercise(exercise, session.workoutId)
-).join('')}
-    </section>
+    ${showAllSets?`<section class="section stack">
+      ${session.exercises.map(exercise =>renderExercise(exercise,session.workoutId)).join('')}
+    </section>`:''}
 
     <section class="section stack">
       <button class="secondary-button" data-custom="workout-note">Edit workout note</button>
@@ -1425,6 +1501,7 @@ function render(page = currentPage, scroll = true) {
       renderDashboard();
   }
 
+  mountRestTimer(app.querySelector('#focus-rest'));
   if (scroll) window.scrollTo(0, 0);
 }
 
@@ -1491,6 +1568,43 @@ app.addEventListener('click', async event => {
 
   try {
         await pendingEdits;
+    if(button.dataset.action==='toggle-workout-view'){
+      showAllSets=!showAllSets;render('workout');return;
+    }
+    if(button.hasAttribute('data-focus-log')){
+      const session=getCurrentWorkout(),current=focusSet(session);
+      if(!current)return;
+      const {exercise,index}=current;
+      const section=button.closest('.focus-card');
+      const weight=section.querySelector('[data-field="weight"]');
+      const reps=section.querySelector('[data-field="reps"]');
+      await updateSet(exercise.id,index,{...(weight?{weight:weight.value}:{}),reps:reps.value,completed:true});
+      render('workout',false);
+      const destination=app.querySelector('#focus-heading')??app.querySelector('[data-action="finish"]');
+      destination?.focus({preventScroll:true});
+      return;
+    }
+    if(button.dataset.rir!==undefined){
+      const last=latestEffortSet(getCurrentWorkout());if(!last)return;
+      await updateSet(last.exercise.id,last.index,{rir:button.dataset.rir==='clear'?null:Number(button.dataset.rir)});
+      render('workout',false);
+      return;
+    }
+    if(button.dataset.moveWorkout!==undefined||button.dataset.action==='reset-week'){
+      const key=weekKey();
+      if(button.dataset.action==='reset-week'){
+        if(!confirm('Reset this week to the usual days? Logged workouts won’t change.'))return;
+        await saveSetting(key,null);scheduleSettings.delete(key);
+      }else{
+        const from=Number(button.dataset.moveWorkout);
+        const raw=button.closest('.week-move').querySelector('select').value;
+        if(raw==='')return;
+        const next=shiftWorkout(thisWeek(),from,Number(raw),scheduleShiftContext());
+        if(!next)throw Error('That change no longer fits in this week.');
+        await saveSetting(key,next);scheduleSettings.set(key,next);
+      }
+      render('workout',false);return;
+    }
     if(button.dataset.action==='save-physique'){
       const date=app.querySelector('#physique-date').value,v={date};
       for(const k of ['weight',...MEASUREMENTS]){const raw=app.querySelector('[data-physique="'+k+'"]').value;v[k]=raw===''?null:Number(raw);}
@@ -1622,6 +1736,7 @@ if (button.dataset.action === 'restore-backup') {
 
       const result = await restoreBackup(data);
       await refreshHealthRecords();
+      await loadSchedules();
 
       history = await getCompletedSessions();
 
@@ -1702,6 +1817,7 @@ if (button.dataset.page) {
 }
 
     if (button.dataset.start) {
+      showAllSets=false;
       await startWorkout(button.dataset.start);
       render('workout');
       return;
@@ -1799,6 +1915,7 @@ async function initialize() {
   try {
     await openDatabase();
     await refreshHealthRecords();
+    await loadSchedules();
 await loadWorkout();
 
 lastBackup = await getSetting(
