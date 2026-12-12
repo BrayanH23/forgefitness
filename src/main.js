@@ -155,20 +155,8 @@ function icon(name) {
   `;
 }
 
-function header() {
-  return `
-    <header class="header">
-      <div>
-        <div class="brand">
-          STRYVEX<span class="accent">.</span>
-        </div>
-        <p class="eyebrow muted"
-          style="margin-top:6px">
-          Built by discipline
-        </p>
-      </div>
-    </header>
-  `;
+function header(action='') {
+  return `<header class="header"><div class="brand">STRYVEX<span class="accent">.</span></div>${action}</header>`;
 }
 
 function navigation(active) {
@@ -328,7 +316,7 @@ function renderPhysique(){
  const weights=s.weights.slice(0,60).reverse(),min=Math.min(...weights.map(v=>v.weight)),max=Math.max(...weights.map(v=>v.weight));
  const points=weights.map((v,i)=>[12+i*296/Math.max(1,weights.length-1),90-(max===min?40:(v.weight-min)/(max-min)*76)]);
  const chart=weights.length>1?`<svg viewBox="0 0 320 100" width="100%" role="img" aria-label="Weight trend, oldest to newest"><polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${points.map(p=>p.join(',')).join(' ')}"/></svg><p class="muted">${weights[0].date}: ${weights[0].weight} lb → ${weights.at(-1).date}: ${weights.at(-1).weight} lb</p>`:'<p class="muted">Log two weigh-ins to see a trend.</p>';
- app.innerHTML=`${header()}<h1>Physique</h1><section class="section"><div class="card stack"><p class="eyebrow accent">Weight trend · target 160–165 lb</p><h2>${s.latest===null?'No weigh-ins':s.latest+' lb'}</h2><p>7-day average: ${s.average===null?'—':s.average.toFixed(1)+' lb'} · Overall change: ${s.change===null?'—':s.change.toFixed(1)+' lb'}</p>${chart}</div></section><section class="section"><div class="card stack"><h2>Daily measurements</h2><label>Date<input id="physique-date" type="date" value="${date}" style="width:100%;padding:10px"></label>${field('weight','Bodyweight (lb)')}<details><summary>Optional measurements (inches)</summary><div class="stack">${MEASUREMENTS.map(k=>field(k,k[0].toUpperCase()+k.slice(1))).join('')}</div></details><button class="primary-button" data-action="save-physique">Save measurements</button></div></section><section class="section"><div class="card stack"><h2>Measurement changes</h2>${MEASUREMENTS.map(k=>{const rows=physique.filter(v=>v[k]!==null);return `<p>${k}: ${rows.length?rows[0][k]+' in':'—'} ${rows.length>1?' · Change '+(rows[0][k]-rows.at(-1)[k]).toFixed(1)+' in':''}</p>`}).join('')}</div></section><section class="section stack"><h2>Measurement history</h2>${physique.map(v=>`<div class="card stack"><p>${v.date} · ${v.weight===null?'No weight':v.weight+' lb'}</p><p class="muted">${MEASUREMENTS.filter(k=>v[k]!==null).map(k=>k+' '+v[k]+' in').join(' · ')}</p><button class="secondary-button" data-action="edit-physique" data-date="${v.date}">Edit</button><button class="secondary-button" data-action="delete-physique" data-date="${v.date}">Delete</button></div>`).join('')||'<p class="muted">No measurements yet.</p>'}</section><section class="section"><div class="card stack"><h2>Progress photos</h2><p class="muted">Local only. Photos are included in unencrypted backups. ${photos.length}/${MAX_PHOTOS} photos stored.</p><label>Date<input id="photo-date" type="date" value="${date}" style="width:100%;padding:10px"></label><label>Angle<select id="photo-angle" style="width:100%;padding:10px;background:var(--surface-raised);color:inherit">${ANGLES.map(a=>'<option>'+a+'</option>').join('')}</select></label><input id="photo-file" type="file" accept="image/*"><button class="primary-button" data-action="save-photo">Save photo</button></div></section><section class="section stack">${photos.map(p=>`<details class="card"><summary>${p.date} · ${p.angle}</summary><img loading="lazy" src="${p.image}" alt="${p.angle} progress photo" style="width:100%;max-height:450px;object-fit:contain"><button class="secondary-button" data-action="delete-photo" data-date="${p.date}" data-angle="${p.angle}">Delete photo</button></details>`).join('')}</section>${navigation('physique')}`;
+ app.innerHTML=`${header()}<div class="studio-page-heading"><p class="eyebrow accent">Body metrics</p><h1>Physique</h1></div><section class="section"><div class="card stack"><p class="eyebrow accent">Weight trend · target 160–165 lb</p><h2>${s.latest===null?'No weigh-ins':s.latest+' lb'}</h2><p>7-day average: ${s.average===null?'—':s.average.toFixed(1)+' lb'} · Overall change: ${s.change===null?'—':s.change.toFixed(1)+' lb'}</p>${chart}</div></section><section class="section"><div class="card stack"><h2>Daily measurements</h2><label>Date<input id="physique-date" type="date" value="${date}" style="width:100%;padding:10px"></label>${field('weight','Bodyweight (lb)')}<details><summary>Optional measurements (inches)</summary><div class="stack">${MEASUREMENTS.map(k=>field(k,k[0].toUpperCase()+k.slice(1))).join('')}</div></details><button class="primary-button" data-action="save-physique">Save measurements</button></div></section><details class="progress-details" id="physique-changes"><summary>Measurement changes</summary><div class="studio-detail-body stack">${MEASUREMENTS.map(k=>{const rows=physique.filter(v=>v[k]!==null);return `<p>${k}: ${rows.length?rows[0][k]+' in':'—'} ${rows.length>1?' · Change '+(rows[0][k]-rows.at(-1)[k]).toFixed(1)+' in':''}</p>`}).join('')}</div></details><details class="progress-details" id="physique-history"><summary>Measurement history · ${physique.length}</summary><div class="studio-detail-body stack">${physique.map(v=>`<div class="card stack"><p>${v.date} · ${v.weight===null?'No weight':v.weight+' lb'}</p><p class="muted">${MEASUREMENTS.filter(k=>v[k]!==null).map(k=>k+' '+v[k]+' in').join(' · ')}</p><button class="secondary-button" data-action="edit-physique" data-date="${v.date}">Edit</button><button class="secondary-button" data-action="delete-physique" data-date="${v.date}">Delete</button></div>`).join('')||'<p class="muted">No measurements yet.</p>'}</div></details><details class="progress-details" id="physique-photos"><summary>Progress photos · ${photos.length}</summary><div class="studio-detail-body stack"><p class="muted">Local only. Photos are included in unencrypted backups. ${photos.length}/${MAX_PHOTOS} photos stored.</p><label>Date<input id="photo-date" type="date" value="${date}" style="width:100%;padding:10px"></label><label>Angle<select id="photo-angle" style="width:100%;padding:10px;background:var(--surface-raised);color:inherit">${ANGLES.map(a=>'<option>'+a+'</option>').join('')}</select></label><input id="photo-file" type="file" accept="image/*"><button class="primary-button" data-action="save-photo">Save photo</button><div class="stack">${photos.map(p=>`<details class="card"><summary>${p.date} · ${p.angle}</summary><img loading="lazy" src="${p.image}" alt="${p.angle} progress photo" style="width:100%;max-height:450px;object-fit:contain"><button class="secondary-button" data-action="delete-photo" data-date="${p.date}" data-angle="${p.angle}">Delete photo</button></details>`).join('')}</div></div></details>${navigation('physique')}`;
 }
 function cardioSummary(){
  const w=cardioWeek(cardio);
@@ -338,7 +326,7 @@ function renderCardio(){
  const x=cardio.find(v=>v.id===cardioEdit);
  const field=(k,label,step='0.1')=>`<label>${label}<input data-cardio="${k}" type="number" step="${step}" value="${x?.[k]??''}" style="width:100%;padding:10px"></label>`;
  const w=cardioWeek(cardio);
- app.innerHTML=`${header()}<button class="secondary-button" data-page="home">← Home</button><h1>Cardio</h1><section class="section"><div class="card stack"><p class="accent">${w.count}/${CARDIO_GOAL} weekly sessions · ${Number(w.minutes.toFixed(1))} min</p><h2>${x?'Edit session':'Log session'}</h2><label>Activity<select data-cardio="type" style="width:100%;padding:10px;background:var(--surface-raised);color:inherit"><option value="treadmill">Treadmill</option><option value="bike" ${x?.type==='bike'?'selected':''}>Stationary bike</option></select></label><label>Date<input data-cardio="date" type="date" value="${x?.date??dayKey()}" style="width:100%;padding:10px"></label>${field('minutes','Duration (minutes)')}<div class="row between"><button class="secondary-button" data-action="cardio-timer">${cardioTimer?'Stop timer':'Start timer'}</button><span id="cardio-clock" class="muted">${cardioTimer?elapsedMinutes(cardioTimer)+' min':'Optional timer'}</span></div><details><summary>Optional details</summary><div class="stack">${field('distance','Distance (km)')}${field('speed','Average speed (km/h)')}${field('incline','Treadmill incline (%)')}${field('resistance','Bike resistance (machine level)')}<label>Intensity<select data-cardio="intensity" style="width:100%;padding:10px;background:var(--surface-raised);color:inherit">${['','easy','moderate','hard'].map(v=>`<option value="${v}" ${(x?.intensity??'')===v?'selected':''}>${v||'Not recorded'}</option>`).join('')}</select></label></div></details><button class="primary-button" data-action="save-cardio">Save session</button>${x?'<button class="secondary-button" data-action="cancel-cardio">Cancel edit</button>':''}</div></section><section class="section stack"><h2>Cardio history</h2>${cardio.map(v=>`<div class="card stack"><h3>${v.type==='bike'?'Stationary bike':'Treadmill'}</h3><p class="muted">${v.date} · ${v.minutes} min ${v.distance!==null?' · '+v.distance+' km':''} ${v.intensity?' · '+v.intensity:''}</p><p class="muted">${v.speed!==null?'Speed '+v.speed+' km/h · ':''}${v.incline!==null?'Incline '+v.incline+'%':''}${v.resistance!==null?'Resistance '+v.resistance:''}</p><button class="secondary-button" data-action="edit-cardio" data-id="${v.id}">Edit</button><button class="secondary-button" data-action="delete-cardio" data-id="${v.id}">Delete</button></div>`).join('')||'<p class="muted">No cardio sessions yet.</p>'}</section>`;
+ app.innerHTML=`${header('<button class="quiet-button" data-page="home">Back to Home</button>')}<div class="studio-page-heading"><p class="eyebrow accent">Conditioning</p><h1>Cardio</h1></div><section class="section"><div class="card stack"><p class="accent">${w.count}/${CARDIO_GOAL} weekly sessions · ${Number(w.minutes.toFixed(1))} min</p><h2>${x?'Edit session':'Log session'}</h2><label>Activity<select data-cardio="type" style="width:100%;padding:10px;background:var(--surface-raised);color:inherit"><option value="treadmill">Treadmill</option><option value="bike" ${x?.type==='bike'?'selected':''}>Stationary bike</option></select></label><label>Date<input data-cardio="date" type="date" value="${x?.date??dayKey()}" style="width:100%;padding:10px"></label>${field('minutes','Duration (minutes)')}<div class="row between"><button class="secondary-button" data-action="cardio-timer">${cardioTimer?'Stop timer':'Start timer'}</button><span id="cardio-clock" class="muted">${cardioTimer?elapsedMinutes(cardioTimer)+' min':'Optional timer'}</span></div><details><summary>Optional details</summary><div class="stack">${field('distance','Distance (km)')}${field('speed','Average speed (km/h)')}${field('incline','Treadmill incline (%)')}${field('resistance','Bike resistance (machine level)')}<label>Intensity<select data-cardio="intensity" style="width:100%;padding:10px;background:var(--surface-raised);color:inherit">${['','easy','moderate','hard'].map(v=>`<option value="${v}" ${(x?.intensity??'')===v?'selected':''}>${v||'Not recorded'}</option>`).join('')}</select></label></div></details><button class="primary-button" data-action="save-cardio">Save session</button>${x?'<button class="secondary-button" data-action="cancel-cardio">Cancel edit</button>':''}</div></section><section class="section stack"><h2>Cardio history</h2>${cardio.map(v=>`<div class="card stack"><h3>${v.type==='bike'?'Stationary bike':'Treadmill'}</h3><p class="muted">${v.date} · ${v.minutes} min ${v.distance!==null?' · '+v.distance+' km':''} ${v.intensity?' · '+v.intensity:''}</p><p class="muted">${v.speed!==null?'Speed '+v.speed+' km/h · ':''}${v.incline!==null?'Incline '+v.incline+'%':''}${v.resistance!==null?'Resistance '+v.resistance:''}</p><button class="secondary-button" data-action="edit-cardio" data-id="${v.id}">Edit</button><button class="secondary-button" data-action="delete-cardio" data-id="${v.id}">Delete</button></div>`).join('')||'<p class="muted">No cardio sessions yet.</p>'}</section>`;
 }
 setInterval(()=>{const el=document.querySelector('#cardio-clock');if(el&&cardioTimer)el.textContent=elapsedMinutes(cardioTimer)+' min';},1000);
 function coachCard(weekly=false){
@@ -352,184 +340,76 @@ function renderDashboard() {
   const stats = getStats(weekly);
   const progress = getWorkoutProgress(active);
   const alreadyDone=workout&&weekly.some(s=>s.workoutId===workout.id);
-
-  const completedDays = new Set(
-    weekly.map(session =>
-      (new Date(session.completedAt).getDay() + 6) % 7
-    )
-  );
-
-  const mode=active?'In progress':alreadyDone?'Completed this week':workout?'Strength training':'Recovery day';
+  const completedDays = new Set(weekly.map(s=>(new Date(s.completedAt).getDay()+6)%7));
+  const mode=active?'Workout in progress':alreadyDone?'Completed this week':workout?'Strength training':'Recovery day';
   const name=active?active.name+' Day':workout?workout.name+' Day':'Rest Day';
   const action=active?'Resume workout':workout&&!alreadyDone?'Start workout':'View training plan';
   const actionAttr=active||!workout||alreadyDone?'data-page="workout"':`data-start="${safeNote(workout.id)}"`;
+  const cardioStats=cardioWeek(cardio);
+  const schedule=thisWeek();
   app.innerHTML = `
-    <div class="today-brand">${header()}</div>
-    <section class="today-top" aria-labelledby="today-title">
-      <div class="today-date"><span>Today</span><span>${formatDate(date)}</span></div>
-      <div class="today-hero">
-        <p class="eyebrow accent">${mode}</p>
-        <h1 id="today-title">${safeNote(name)}</h1>
-        <p class="muted">${active?`${progress.completed} of ${progress.total} sets logged`:workout?safeNote(workout.muscles):'Take a break or keep it light.'}</p>
-        ${active?progressBar(progress.percentage):workout?`<p class="today-meta"><span>${workout.exercises.length} exercises</span><span>45–60 min</span><span>Dumbbells</span></p>`:''}
-        <button class="primary-button" ${actionAttr}>${action}<span aria-hidden="true"> →</span></button>
-      </div>
-    </section>
-    <div class="today-support" aria-label="Optional preparation">${recoveryCard()}${coachCard()}</div>
-
-    ${cardioSummary()}
-
-    <section class="section">
-      <div class="row between section-title">
-        <h2>This week</h2>
-        <span class="muted"
-          style="font-size:12px">
-          ${weekly.length} / 5 workouts
-        </span>
-      </div>
-
-      <div class="card">
-        <div style="
-          display:grid;
-          grid-template-columns:repeat(7,1fr);
-          gap:7px;
-          text-align:center;
-        ">
-          ${['M','T','W','T','F','S','S']
-            .map((day, index) => {
-              const done = completedDays.has(index);
-
-              return `
-                <div>
-                  <p class="muted"
-                    style="font-size:12px;margin-bottom:10px">
-                    ${day}
-                  </p>
-                  <div style="
-                    background:${done
-                      ? 'var(--accent)'
-                      : 'var(--surface-raised)'};
-                    color:${done
-                      ? 'var(--bg)'
-                      : index === dayIndex
-                        ? 'var(--accent)'
-                        : 'var(--muted)'};
-                    border:1px solid ${index === dayIndex
-                      ? 'var(--accent)'
-                      : 'var(--border)'};
-                    border-radius:10px;
-                    padding:12px 0;
-                  ">
-                    ${done ? '✓' : thisWeek()[index] ? '○' : '—'}
-                  </div>
-                </div>
-              `;
-            }).join('')}
+    ${header()}
+    <div class="studio-home">
+      <section class="studio-today" aria-labelledby="today-title">
+        <div class="today-hero">
+          <div class="today-date"><span>Today</span><span>${formatDate(date)}</span></div>
+          <div class="studio-hero-copy">
+            <p class="eyebrow accent">${mode}</p>
+            <h1 id="today-title">${safeNote(name)}</h1>
+            <p class="muted">${active?`${progress.completed} of ${progress.total} sets logged`:workout?safeNote(workout.muscles):'Take a break or keep it light.'}</p>
+            ${active?progressBar(progress.percentage):workout?`<p class="today-meta"><span>${workout.exercises.length} exercises</span><span>45–60 min</span></p>`:''}
+          </div>
+          <button class="primary-button" ${actionAttr}>${action}<span aria-hidden="true">→</span></button>
         </div>
+        <section class="studio-week" aria-labelledby="studio-week-title">
+          <div class="row between"><h2 id="studio-week-title">This week</h2><span class="muted">${weekly.length} / 5 workouts</span></div>
+          <ol class="studio-week-days">${['M','T','W','T','F','S','S'].map((label,index)=>{
+            const done=completedDays.has(index), current=index===dayIndex, planned=!!schedule[index];
+            return `<li class="${done?'day-done':''}" ${current?'aria-current="date"':''}><span aria-hidden="true">${label}</span><span class="studio-day-mark" aria-hidden="true">${done?'✓':planned?'•':'–'}</span><span class="sr-only">${weekdays[index]}, ${done?'workout logged':planned?'scheduled':'rest'}</span></li>`;
+          }).join('')}</ol>
+          <div class="studio-week-stats"><span><strong>${stats.sets}</strong> sets</span><span><strong>${stats.volume.toLocaleString()}</strong> lb volume</span><button class="quiet-button" data-page="progress">Progress <span aria-hidden="true">↗</span></button></div>
+        </section>
+      </section>
+      <div class="studio-secondary">
+        <section class="studio-group" aria-labelledby="training-tools">
+          <h2 id="training-tools">Training tools</h2>
+          <div class="today-support">${recoveryCard()}${coachCard()}</div>
+          <button class="studio-link" data-page="cardio"><span>Cardio</span><span class="muted">${cardioStats.count} / ${CARDIO_GOAL} sessions <span aria-hidden="true">›</span></span></button>
+        </section>
+        <section class="studio-group" aria-labelledby="recent-title">
+          <div class="row between"><h2 id="recent-title">Recent workouts</h2>${history.length?'<button class="quiet-button" data-page="progress">See all</button>':''}</div>
+          <div class="history-list">${history.length?history.slice(0,3).map(historyCard).join(''):'<p class="muted studio-empty">Your completed workouts will show up here.</p>'}</div>
+        </section>
       </div>
-    </section>
-
-    <section class="section">
-      <h2 class="section-title">
-        Training overview
-      </h2>
-
-      <div class="stats-grid">
-        ${statCard('Weekly workouts', weekly.length)}
-        ${statCard('Completed sets', stats.sets)}
-        ${statCard(
-          'Weekly volume',
-          stats.volume.toLocaleString() + ' lb'
-        )}
-        ${statCard('Total workouts', history.length)}
-      </div>
-    </section>
-
-    <section class="section">
-      <h2 class="section-title">
-        Recent activity
-      </h2>
-
-      <div class="stack">
-        ${history.length
-          ? history.slice(0, 3).map(historyCard).join('')
-          : `
-            <div class="card">
-              <h3>No workouts yet</h3>
-              <p class="muted"
-                style="margin-top:8px;font-size:14px">
-                Your training history will appear here
-                after your first completed workout.
-              </p>
-            </div>
-          `}
-      </div>
-    </section>
-
+    </div>
     ${navigation('home')}
   `;
 }
 
 function renderWorkout() {
-  const active = getCurrentWorkout();
-
-  if (active) {
-    renderActiveWorkout(active);
-    return;
-  }
-
+  const active=getCurrentWorkout();
+  if(active){renderActiveWorkout(active);return;}
+  const {dayIndex}=getToday(),schedule=thisWeek(),ctx=scheduleShiftContext();
   app.innerHTML = `
     ${header()}
-
-    <h1>Training plan</h1>
-
-    <p class="muted" style="margin-top:8px">
-      Push · Pull · Legs · Upper · Lower
-    </p>
-
-    <section class="section stack">
-      <div class="section-title row between"><h2>This week</h2>
-        ${scheduleSettings.has(weekKey())?'<button class="secondary-button" data-action="reset-week">Reset schedule</button>':''}
-      </div>
-      <p class="muted">Move a workout to a later day and the remaining sessions shift with it. Completed workouts stay put.</p>
-      ${thisWeek().map((workoutId,day)=>{
+    <div class="studio-page-heading"><p class="eyebrow accent">This week</p><h1>Training plan</h1><p class="muted">Push · Pull · Legs · Upper · Lower</p></div>
+    <section class="studio-plan" aria-label="Weekly workouts">
+      ${schedule.map((workoutId,day)=>{
         const workout=program.find(w=>w.id===workoutId);
         if(!workout)return '';
-        const ctx=scheduleShiftContext(),done=ctx.done.includes(workoutId);
-        const options=weekdays.flatMap((name,to)=>shiftWorkout(thisWeek(),day,to,ctx)?[`<option value="${to}">${name}</option>`]:[]);
-        return `
-        <div class="card stack">
-          <p class="eyebrow accent">
-            ${weekdays[day]}
-          </p>
-
-          <h2>${workout.name} Day</h2>
-
-          <p class="muted">${workout.muscles}</p>
-
-          <p class="muted" style="font-size:13px">
-            ${workout.exercises.length} exercises ·
-            ${workout.exercises.reduce(
-              (total, exercise) => total + exercise.sets,
-              0
-            )} sets
-          </p>
-
-          <button class="primary-button"
-            data-start="${workout.id}">
-            ${done?'Repeat':'Start'} ${workout.name} →
-          </button>
-          ${done?'<p class="muted">Completed this week</p>':''}
-          ${options.length?`<div class="week-move">
-            <select aria-label="Move ${workout.name} to" data-week-day="${day}"><option value="">Move to…</option>${options.join('')}</select>
-            <button class="secondary-button" data-move-workout="${day}">Move</button>
-          </div>`:''}
-        </div>`;
+        const done=ctx.done.includes(workoutId);
+        const options=weekdays.flatMap((name,to)=>shiftWorkout(schedule,day,to,ctx)?[`<option value="${to}">${name}</option>`]:[]);
+        return `<details class="studio-plan-item" name="weekly-workouts" ${day===dayIndex&&!done?'open':''}>
+          <summary><span class="plan-day">${weekdays[day].slice(0,3)}</span><span><strong>${workout.name} Day</strong><small>${done?'Completed':day===dayIndex?'Scheduled today':workout.exercises.length+' exercises'}</small></span></summary>
+          <div class="studio-plan-body stack"><p class="muted">${workout.muscles} · ${workout.exercises.reduce((sum,e)=>sum+e.sets,0)} sets</p>
+          <button class="${done?'secondary':'primary'}-button" data-start="${workout.id}">${done?'Repeat':'Start'} ${workout.name} <span aria-hidden="true">→</span></button>
+          ${options.length?`<details class="plan-reschedule"><summary>Reschedule</summary><div class="week-move"><select aria-label="Move ${workout.name} to" data-week-day="${day}"><option value="">Choose a day</option>${options.join('')}</select><button class="secondary-button" data-move-workout="${day}">Move</button></div></details>`:''}</div>
+        </details>`;
       }).join('')}
     </section>
-
-    ${navigation('workout')}
-  `;
+    <p class="studio-plan-note muted">Moving a workout shifts later sessions. Completed workouts stay put.</p>
+    ${scheduleSettings.has(weekKey())?'<button class="secondary-button" data-action="reset-week">Reset schedule</button>':''}
+    ${navigation('workout')}`;
 }
 
 function weightLabel(exercise) {
@@ -985,17 +865,17 @@ function renderFocusSet(session){
  return `<section class="section card stack focus-card" aria-label="Current set">
   <p class="eyebrow accent">Set ${index+1} of ${exercise.logs.length}</p>
   <h2 id="focus-heading" tabindex="-1">${safeNote(exercise.name)}</h2>
-  <p class="muted">${comparison?`Using ${safeNote(session.name)} · ${formatDate(comparison.date)}${previous?`<br>Last comparable set: ${bodyweight?'':previous.weight+' lb × '}${previous.reps} ${unit.toLowerCase()}`:'<br>This set was not logged that day.'}`:'No matching session yet. The coach starts with a baseline.'}</p>
+  <p class="focus-last muted">${previous?`Last time <strong>${bodyweight?'':previous.weight+' lb × '}${previous.reps} ${unit.toLowerCase()}</strong><small>${safeNote(session.name)} · ${formatDate(comparison.date)}</small>`:comparison?'No comparable result for this set.':'First session with this setup.'}</p>
   <p class="focus-target">Target: ${safeNote(hint)}</p>
+  <div id="focus-rest" data-next="${safeNote(exercise.name)} · set ${index+1}"></div>
   <div class="focus-entry stack">
-    <div class="focus-fields">${bodyweight?'':field('weight',exercise.weightMode==='per-dumbbell'?'Actual weight (lb each)':exercise.weightMode==='per-side'?'Actual weight (lb per side)':'Actual weight (lb)',draft.weight,'inputmode="decimal" min="0" max="52.5" step="any"')}${field('reps','Actual '+unit.toLowerCase(),draft.reps,'inputmode="numeric" min="1" step="1" required')}</div>
+    <div class="focus-fields">${bodyweight?'':field('weight',exercise.weightMode==='per-dumbbell'?'Weight (lb each)':exercise.weightMode==='per-side'?'Weight (lb per side)':'Weight (lb)',draft.weight,'inputmode="decimal" min="0" max="52.5" step="any"')}${field('reps',unit,draft.reps,'inputmode="numeric" min="1" step="1" required')}</div>
     <div class="set-shortcuts">
     ${!bodyweight&&again?`<button class="secondary-button" data-action="same-set-weight">Use ${again.weight} lb again</button>`:''}
     ${previous&&(bodyweight||Number.isFinite(previous.weight))?'<button class="secondary-button" data-action="match-last-set">Match last time</button>':''}
     </div>
     <p class="focus-error" role="alert" hidden></p>
   </div>
-  <div id="focus-rest" data-next="${safeNote(exercise.name)} · set ${index+1}"></div>
   ${effortMarkup}
  </section>`;
 }
@@ -1004,7 +884,7 @@ function renderActiveWorkout(session) {
   const progress=getWorkoutProgress(session),current=focusSet(session);
   const undo=session.undoSet?'<button class="secondary-button workout-undo" data-action="undo-set">Undo<span class="sr-only"> last set</span></button>':'';
   app.innerHTML=`
-    <div class="workout-brand">${header()}</div>
+    <div class="workout-brand">${header('<button class="quiet-button workout-exit" data-page="home">Back to Home</button>')}</div>
     <section class="workout-status" aria-labelledby="workout-title">
       <div class="row between">
         <div><p class="eyebrow accent">In progress</p><h1 id="workout-title">${safeNote(session.name)} Day</h1></div>
@@ -1012,9 +892,11 @@ function renderActiveWorkout(session) {
       </div>
       <div class="row workout-total"><span>${progress.completed}/${progress.total} sets</span>${progressBar(progress.percentage)}</div>
     </section>
-    ${showAllSets?'':exercisePicker(session,current)+renderFocusSet(session)}
+    ${showAllSets?'':renderFocusSet(session)}
     ${showAllSets&&undo?`<div class="set-undo row between"><span>Set saved</span>${undo}</div>`:''}
-    <button class="secondary-button focus-toggle" data-action="toggle-workout-view">${showAllSets?'Back to current set':'View all sets & edit'}</button>
+    <div class="workout-tools">${showAllSets?'':exercisePicker(session,current)}
+      <button class="quiet-button focus-toggle" data-action="toggle-workout-view">${showAllSets?'Back to current set':'View all sets & edit'}</button>
+    </div>
     ${showAllSets?`<section class="section stack">${session.exercises.map(exercise=>renderExercise(exercise,session)).join('')}</section>`:''}
     <details class="session-options">
       <summary>Workout options</summary>
@@ -1037,43 +919,13 @@ function renderActiveWorkout(session) {
 }
 
 function historyCard(session) {
-  const stats = sessionStats(session);
-
-  return `
-    <div class="card stack">
-      <div class="row between">
-        <h3>${safeNote(session.name)} Day</h3>
-        <span class="accent"
-          style="font-size:12px">
-          Completed
-        </span>
-      </div>
-
-      <p class="muted" style="font-size:13px">
-        ${formatDate(session.completedAt)}
-      </p>
-
-      <div class="row between"
-        style="font-size:13px">
-        <span>
-          ${stats.sets} sets ·
-          ${formatDuration(
-            session.startedAt,
-            session.completedAt
-          )}
-        </span>
-        <span>
-          ${stats.volume.toLocaleString()} lb
-        </span>
-      </div>
-
-      <button class="secondary-button"
-        data-history="${session.id}">
-        View workout details →
-      </button>
-    </div>
-  `;
+  const stats=sessionStats(session);
+  return `<button class="studio-history-row" data-history="${safeNote(session.id)}">
+    <span><strong>${safeNote(session.name)} Day</strong><small>${formatDate(session.completedAt)}</small></span>
+    <span class="history-row-meta"><span>${stats.sets} sets · ${formatDuration(session.startedAt,session.completedAt)}</span><span class="history-row-arrow" aria-hidden="true">›</span></span>
+  </button>`;
 }
+
 function renderWorkoutRecap(session){
  if(!session){renderDashboard();return;}
  const stats=sessionStats(session),progress=getWorkoutProgress(session),missing=progress.total-progress.completed;
@@ -1085,8 +937,8 @@ function renderWorkoutRecap(session){
    <p class="muted">${safeNote(session.name)} Day · ${formatDuration(session.startedAt,session.completedAt)}</p>
    <div class="recap-numbers"><div><strong>${progress.completed}/${progress.total}</strong><span>Sets logged</span></div><div><strong>${stats.volume.toLocaleString('en-CA')} lb</strong><span>Logged volume</span></div></div>
    <p class="${missing?'recap-unfinished':'muted'}">${missing?`${missing} unfinished ${missing===1?'set wasn’t':'sets weren’t'} counted as work.`:'All planned sets were logged.'}</p>
-   <button class="primary-button" data-history="${safeNote(session.id)}">Review sets</button>
-   <button class="secondary-button" data-page="home">Back to Today</button>
+   <button class="primary-button" data-page="home">Back to Today</button>
+   <button class="quiet-button" data-history="${safeNote(session.id)}">Review sets <span aria-hidden="true">↗</span></button>
   </section>
   <section class="section recap-lifts" aria-label="Exercises logged">
    <h2>Exercise recap</h2>
@@ -1291,7 +1143,7 @@ function renderProgress() {
     </details>
     <section class="section">
       <h2 class="section-title">Workout history</h2>
-      <div class="stack">${history.length ? history.map(historyCard).join('') : '<div class="card muted">No completed workouts yet.</div>'}</div>
+      <div class="history-list">${history.length ? history.map(historyCard).join('') : '<p class="muted studio-empty">No completed workouts yet.</p>'}</div>
     </section>
     <details class="progress-details">
       <summary>Recovery, coach &amp; cardio</summary>
@@ -1306,119 +1158,29 @@ function renderProgress() {
 function renderProfile() {
   app.innerHTML = `
     ${header()}
-
-    <h1>Your profile</h1>
-
-    <section class="section stack">
-      <div class="card stack">
-        <p class="eyebrow accent">Training</p>
-        <h2>PPLUL</h2>
-        <p class="muted">
-          5 workouts per week
-        </p>
-        <p class="muted">
-          45–60 minutes per session
-        </p>
-      </div>
-
-      <div class="card stack">
-        <p class="eyebrow accent">Equipment</p>
-        <h3>Home gym</h3>
-        <p class="muted">
-          Adjustable dumbbells · 52.5 lb each
-        </p>
-        <p class="muted">
-          Adjustable bench · Treadmill · Bike
-        </p>
-      </div>
-
-      <div class="card stack">
-        <p class="eyebrow accent">
-          Data management
-        </p>
-
-        <h2>Your data. Your control.</h2>
-
-        <p class="muted" style="font-size:13px">
-          Your training history is stored locally
-          on this device.
-        </p>
-
-        <div style="
-          background:var(--surface-raised);
-          border-radius:12px;
-          padding:16px;
-        ">
-          <p class="stat-label">
-            Stored workouts
-          </p>
-
-          <div class="stat-value"
-            style="margin-top:8px">
-            ${history.length}
-          </div>
-        </div>
-
-        <button class="primary-button"
-          data-action="export-backup">
-          ↓ Export backup
-        </button>
-
-        <button class="secondary-button"
-          data-action="restore-backup">
-          ↑ Restore backup
-        </button>
-
-        <input
-          id="backup-file"
-          type="file"
-          accept=".json,application/json"
-          style="display:none"
-        />
-
-        <p class="muted" style="font-size:12px">
-          Last export:
-          ${lastBackup
-            ? new Date(lastBackup).toLocaleString('en-CA')
-            : 'Never'}
-        </p>
-
-        <div style="
-          border-top:1px solid var(--border);
-          padding-top:14px;
-        ">
-          <p class="accent" style="
-            font-size:13px;
-            font-weight:600;
-          ">
-            Private by design
-          </p>
-
-          <p class="muted" style="
-            font-size:12px;
-            margin-top:8px;
-            line-height:1.6;
-          ">
-            No account required. No cloud
-            subscription. Export regularly to
-            protect your training history.
-            Keep your backup files somewhere safe.
-          </p>
-        </div>
-      </div>
-
-      <p class="muted"
-        style="font-size:12px;text-align:center">
-        STRYVEX v1.0.0
-      </p>
+    <div class="studio-page-heading"><p class="eyebrow accent">Settings</p><h1>Your profile</h1></div>
+    <section class="section card stack profile-data">
+      <h2>Backups</h2>
+      <p class="muted">Your training log is stored on this device. Export a copy before switching devices.</p>
+      <dl><div><dt>Stored workouts</dt><dd>${history.length}</dd></div><div><dt>Last export</dt><dd>${lastBackup?new Date(lastBackup).toLocaleString('en-CA'):'Never'}</dd></div></dl>
+      <button class="primary-button" data-action="export-backup">Export backup</button>
+      <button class="quiet-button" data-action="restore-backup">Restore backup</button>
+      <input id="backup-file" type="file" accept=".json,application/json" hidden>
+      <p id="backup-status" class="muted" role="status" tabindex="-1"></p>
+      <p class="muted profile-privacy">Keep exports somewhere safe. Backups are not encrypted and include any progress photos you’ve saved.</p>
     </section>
-
+    <details class="progress-details"><summary>Training plan &amp; equipment</summary>
+      <div class="profile-equipment stack"><p>Push · Pull · Legs · Upper · Lower</p><p class="muted">5 workouts per week · 45–60 minutes per session</p><p class="muted">Adjustable dumbbells (52.5 lb each), adjustable bench, treadmill and bike.</p></div>
+    </details>
     ${navigation('profile')}
   `;
 }
 
 function render(page = currentPage, scroll = true) {
+  const openPhysique = page==='physique'&&currentPage==='physique'
+    ? [...app.querySelectorAll('details.progress-details[open][id]')].map(node=>node.id):[];
   currentPage = page;
+  app.dataset.screen = page;
   app.classList.toggle('quick-workout',page==='workout'&&!!getCurrentWorkout()&&!showAllSets);
   app.classList.remove('is-resting');
 
@@ -1443,6 +1205,7 @@ function render(page = currentPage, scroll = true) {
       renderDashboard();
   }
 
+  for(const id of openPhysique) document.getElementById(id)?.setAttribute('open','');
   mountRestTimer(app.querySelector('#focus-rest'),getCurrentWorkout()?.rest,handleRestAction,page==='workout');
   if (scroll) window.scrollTo(0, 0);
 }
@@ -1563,7 +1326,7 @@ app.addEventListener('click', async event => {
       const session=getCurrentWorkout();
       if(!session?.exercises.some(e=>e.id===button.dataset.pickExercise&&e.logs.some(set=>!set.completed)))return;
       setFocusPick(session,button.dataset.pickExercise);
-      render('workout',false);app.querySelector('#focus-heading')?.focus({preventScroll:true});return;
+      render('workout');app.querySelector('#focus-heading')?.focus({preventScroll:true});return;
     }
     if(button.dataset.action==='undo-set'){
       const session=getCurrentWorkout(),exerciseId=session?.undoSet?.exerciseId;
@@ -1633,7 +1396,7 @@ app.addEventListener('click', async event => {
       let value;try{value=validatePhysique(v);}catch(error){showError(error);return;}
       await saveSetting('physique:'+date,value);physiqueDate=date;await refreshPhysique();render('physique',false);return;
     }
-    if(button.dataset.action==='edit-physique'){physiqueDate=button.dataset.date;render('physique');return;}
+    if(button.dataset.action==='edit-physique'){physiqueDate=button.dataset.date;render('physique',false);app.querySelector('#physique-date')?.focus();return;}
     if(button.dataset.action==='delete-physique'){if(!confirm('Delete these measurements?'))return;await deletePhysique('physique:'+button.dataset.date);await refreshPhysique();render('physique',false);return;}
     if(button.dataset.action==='save-photo'){
       const date=app.querySelector('#photo-date').value,angle=app.querySelector('#photo-angle').value,file=app.querySelector('#photo-file').files[0];
@@ -1708,13 +1471,9 @@ if (button.dataset.action === 'export-backup') {
 
   render('profile', false);
 
-  alert(
-    'Backup generated!\n\n' +
-    'File: ' + result.filename + '\n' +
-    'Completed workouts: ' +
-    result.workouts + '\n\n' +
-    'Make sure the file is saved in your Files app.'
-  );
+  const status = app.querySelector('#backup-status');
+  status.textContent = 'Backup created. Check Downloads or Files for ' + result.filename + '.';
+  status.focus();
 
   return;
 }
